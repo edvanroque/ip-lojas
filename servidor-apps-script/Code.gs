@@ -45,7 +45,7 @@ function doPost(e) {
     lock.waitLock(20000);
     try {
       const ss = SpreadsheetApp.getActive();
-      aba_(ss, ABA_HIST, CAB_HIST).appendRow([agora, cliente, loja, ip, rede, aparelho, versao, turno === 'manha' ? 'manhã' : 'tarde']);
+      aba_(ss, ABA_HIST, CAB_HIST).appendRow([agora, cliente, loja, "'" + ip, rede, aparelho, versao, turno === 'manha' ? 'manhã' : 'tarde']);
 
       const sh = aba_(ss, ABA_LOJAS, CAB_LOJAS);
       const dados = sh.getDataRange().getValues();
@@ -56,7 +56,7 @@ function doPost(e) {
 
       let mudou = false;
       if (linha === -1) {
-        sh.appendRow([cliente, loja, "'" + hoje, turno === 'manha' ? ip : '', turno === 'tarde' ? ip : '', agora, '', '', rede, aparelho, versao]);
+        sh.appendRow([cliente, loja, "'" + hoje, turno === 'manha' ? "'" + ip : '', turno === 'tarde' ? "'" + ip : '', agora, '', '', rede, aparelho, versao]);
       } else {
         const r = dados[linha - 1];
         // Último IP conhecido (antes de limpar o dia anterior)
@@ -66,8 +66,8 @@ function doPost(e) {
         if (turno === 'manha') manha = ip; else tarde = ip;
         mudou = ultimo !== '' && ultimo !== ip;
         sh.getRange(linha, C_DATA + 1, 1, 9).setValues([[
-          "'" + hoje, manha, tarde, agora,  // apóstrofo: grava a data como texto
-          mudou ? ultimo : r[C_IP_ANT],
+          "'" + hoje, txt_(manha), txt_(tarde), agora,  // apóstrofo: grava a data como texto
+          txt_(mudou ? ultimo : r[C_IP_ANT]),
           mudou ? agora : r[C_MUDOU],
           rede, aparelho, versao
         ]]);
@@ -129,6 +129,9 @@ function dia_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, FUSO, 'dd/MM/yyyy');
   return String(v || '');
 }
+
+// Grava como texto (apóstrofo): a planilha em pt-BR transforma IPs como 186.194.170.196 em número.
+function txt_(v) { return v === '' || v == null ? '' : "'" + v; }
 
 function norm_(s) { return String(s).trim().toLowerCase(); }
 

@@ -108,3 +108,13 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
 - Publicar versão nova: subir versionCode/versionName -> `publicar-versao.ps1` -> esperar o Drive sincronizar ->
   mudar a aba "Versao". Quem está na 1.5 ou antes precisa instalar a 1.6 à mão (não tem o atualizador).
 - Risco aceito pelo usuário: com o link aberto, quem pegar o APK pode ler o TOKEN (só daria para mandar IPs falsos).
+
+## Planilha com cores e IP como texto (03/12/2026, Apps Script versão 6)
+
+- Visual: aba Lojas primeiro (etiqueta laranja), cabeçalho marinho (Manhã/Tarde em laranja), zebrado, sem grade.
+  Cores automáticas (formatação condicional, fórmulas com ";" porque a planilha é pt-BR): linha vermelha = loja não
+  enviou hoje; IP anterior/IP mudou em laranja = mudou hoje; Manhã vazia após 10h / Tarde vazia após 16h = amarelo;
+  IP recebido = verde. Historico: turno manhã (amarelo) / tarde (azul).
+- BUG corrigido: em pt-BR, IP com todos os grupos de 3 dígitos (ex. 186.194.170.196) virava NÚMERO (pontos = milhar)
+  e ainda gerava "IP mudou" falso. Colunas de IP marcadas como texto e o servidor grava com apóstrofo (`txt_`).
+  5 valores estragados de 03/12 corrigidos à mão.
