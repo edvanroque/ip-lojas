@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FFFFFF">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <!-- 1º acesso: cadastro curto -->
+        <LinearLayout
+            android:id="@+id/telaCadastro"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Bem-vindo!"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="20dp"
+                android:text="Preencha só uma vez. Depois o app funciona sozinho e você não precisa mais abrir."
+                android:textSize="16sp" />
+
+            <EditText
+                android:id="@+id/telefone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Telefone com DDD (ex.: 12 99999-9999)"
+                android:inputType="phone"
+                android:maxLength="20" />
+
+            <EditText
+                android:id="@+id/loja"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Nome da loja"
+                android:inputType="textCapWords" />
+
+            <Button
+                android:id="@+id/comecar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="Começar" />
+        </LinearLayout>
+
+        <!-- Depois do cadastro -->
+        <LinearLayout
+            android:id="@+id/telaPronto"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="✅ Tudo pronto!"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Pode fechar o app. Ele envia sozinho todo dia, às 9h e às 15h. Deixe o aparelho no Wi-Fi da loja."
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/dados"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/enviar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="Enviar agora (teste)" />
+
+            <Button
+                android:id="@+id/alterar"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Alterar cadastro" />
+        </LinearLayout>
+
+        <!-- Rodapé: logo e dono do app, logo depois dos botões (aparece nas duas telas) -->
+        <ImageView
+            android:id="@+id/logo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:adjustViewBounds="true"
+            android:maxHeight="120dp"
+            android:scaleType="fitCenter"
+            android:contentDescription="GrupoSTI Soluções em Tecnologia"
+            android:src="@drawable/logo_grupo_sti" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="Este aplicativo pertence ao\nGrupoSTI Soluções em Tecnologia"
+            android:textColor="#666666"
+            android:textSize="13sp" />
+    </LinearLayout>
+</ScrollView>

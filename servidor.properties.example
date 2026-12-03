@@ -1,0 +1,5 @@
+# Copie para servidor.properties (fora do Git) e preencha.
+# URL /exec do Apps Script (Implantar > Gerenciar implantações)
+URL=https://script.google.com/macros/s/SEU_ID/exec
+# O mesmo TOKEN do Code.gs (sem aspas)
+TOKEN=

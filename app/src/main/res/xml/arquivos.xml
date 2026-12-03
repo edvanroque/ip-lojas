@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pasta que o instalador do Android pode ler: o APK baixado da atualização -->
+<paths>
+    <cache-path name="atualizacao" path="atualizacao/" />
+</paths>

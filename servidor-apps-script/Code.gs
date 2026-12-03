@@ -1,0 +1,137 @@
+// Receptor de IPs das lojas — Google Apps Script + Google Sheets
+//
+// Abas criadas automaticamente:
+//   - "Lojas":     uma linha por loja, com os IPs DO DIA (manhã 9h e tarde 15h)
+//   - "Historico": todos os envios (log completo)
+//
+// Configure as constantes abaixo e publique como "App da Web" (veja README.md).
+// Senha compartilhada com o app. Troque por um texto longo e aleatório.
+const TOKEN = 'TROQUE-ESTE-TOKEN';
+
+// E-mail para avisar quando o IP de uma loja MUDAR. Deixe '' para desativar.
+const EMAIL_ALERTA = '';
+
+// Quantos dias sem enviar até a loja ser considerada "atrasada".
+const DIAS_ATRASO = 3;
+
+const FUSO = 'America/Sao_Paulo';
+const ABA_LOJAS = 'Lojas';
+const ABA_HIST = 'Historico';
+const CAB_LOJAS = ['Telefone', 'Loja', 'Data', 'Manhã (9h)', 'Tarde (15h)', 'Última atualização', 'IP anterior', 'IP mudou em', 'Tipo de rede', 'Aparelho', 'Versão app'];
+const CAB_HIST = ['Data/hora', 'Telefone', 'Loja', 'IP', 'Tipo de rede', 'Aparelho', 'Versão app', 'Turno'];
+// Posição (base 0) das colunas da aba Lojas
+const C_DATA = 2, C_MANHA = 3, C_TARDE = 4, C_ULTIMA = 5, C_IP_ANT = 6, C_MUDOU = 7;
+
+function doPost(e) {
+  try {
+    const d = JSON.parse(e.postData.contents);
+    if (d.token !== TOKEN) return json_({ ok: false, erro: 'token inválido' });
+
+    const cliente = String(d.cliente || '').trim();
+    const loja = String(d.loja || '').trim();
+    const ip = String(d.ip || '').trim();
+    if (!cliente || !loja || !ip) return json_({ ok: false, erro: 'telefone, loja e ip são obrigatórios' });
+    if (!/^[0-9a-fA-F.:]+$/.test(ip)) return json_({ ok: false, erro: 'ip inválido' });
+
+    const rede = String(d.rede || '');
+    const aparelho = String(d.aparelho || '');
+    const versao = String(d.versao || '');
+    const agora = new Date();
+    const hoje = Utilities.formatDate(agora, FUSO, 'dd/MM/yyyy');
+    let turno = String(d.turno || '');
+    if (turno !== 'manha' && turno !== 'tarde') turno = Number(Utilities.formatDate(agora, FUSO, 'H')) < 12 ? 'manha' : 'tarde';
+
+    const lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      const ss = SpreadsheetApp.getActive();
+      aba_(ss, ABA_HIST, CAB_HIST).appendRow([agora, cliente, loja, ip, rede, aparelho, versao, turno === 'manha' ? 'manhã' : 'tarde']);
+
+      const sh = aba_(ss, ABA_LOJAS, CAB_LOJAS);
+      const dados = sh.getDataRange().getValues();
+      let linha = -1;
+      for (let i = 1; i < dados.length; i++) {
+        if (norm_(dados[i][0]) === norm_(cliente) && norm_(dados[i][1]) === norm_(loja)) { linha = i + 1; break; }
+      }
+
+      let mudou = false;
+      if (linha === -1) {
+        sh.appendRow([cliente, loja, "'" + hoje, turno === 'manha' ? ip : '', turno === 'tarde' ? ip : '', agora, '', '', rede, aparelho, versao]);
+      } else {
+        const r = dados[linha - 1];
+        // Último IP conhecido (antes de limpar o dia anterior)
+        const ultimo = String(r[C_TARDE] || r[C_MANHA] || '');
+        let manha = r[C_MANHA], tarde = r[C_TARDE];
+        if (dia_(r[C_DATA]) !== hoje) { manha = ''; tarde = ''; }  // dia novo: mostra só os IPs de hoje
+        if (turno === 'manha') manha = ip; else tarde = ip;
+        mudou = ultimo !== '' && ultimo !== ip;
+        sh.getRange(linha, C_DATA + 1, 1, 9).setValues([[
+          "'" + hoje, manha, tarde, agora,  // apóstrofo: grava a data como texto
+          mudou ? ultimo : r[C_IP_ANT],
+          mudou ? agora : r[C_MUDOU],
+          rede, aparelho, versao
+        ]]);
+      }
+
+      if (mudou && EMAIL_ALERTA) {
+        MailApp.sendEmail(EMAIL_ALERTA, `IP mudou: ${cliente} / ${loja}`, `Telefone: ${cliente}\nLoja: ${loja}\nIP novo: ${ip}\nTurno: ${turno}\nData: ${agora}`);
+      }
+      return json_({ ok: true, ip: ip, turno: turno, mudou: mudou });
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    return json_({ ok: false, erro: String(err) });
+  }
+}
+
+// Abrir a URL no navegador só confirma que o serviço está no ar.
+// ?acao=versao responde a versão atual do app (aba "Versao": código, nome, link do APK).
+function doGet(e) {
+  if (e && e.parameter && e.parameter.acao === 'versao') {
+    const sh = aba_(SpreadsheetApp.getActive(), 'Versao', ['Código da versão', 'Nome da versão', 'Link do APK (download direto)']);
+    const v = sh.getRange(2, 1, 1, 3).getValues()[0];
+    return json_({ ok: true, codigo: Number(v[0]) || 0, nome: String(v[1] || ''), url: String(v[2] || '') });
+  }
+  return json_({ ok: true, servico: 'ip-lojas' });
+}
+
+// Opcional: crie um acionador diário (Acionadores > Adicionar > verificarAtrasadas,
+// baseado em tempo, diário) para receber por e-mail as lojas que pararam de enviar.
+function verificarAtrasadas() {
+  if (!EMAIL_ALERTA) return;
+  const sh = SpreadsheetApp.getActive().getSheetByName(ABA_LOJAS);
+  if (!sh) return;
+  const limite = Date.now() - DIAS_ATRASO * 86400000;
+  const atrasadas = sh.getDataRange().getValues().slice(1).filter(r => r[C_ULTIMA] instanceof Date && r[C_ULTIMA].getTime() < limite).map(r => `- ${r[0]} / ${r[1]} (último envio: ${Utilities.formatDate(r[C_ULTIMA], FUSO, 'dd/MM/yyyy HH:mm')})`);
+  if (atrasadas.length) {
+    MailApp.sendEmail(EMAIL_ALERTA, `${atrasadas.length} loja(s) sem enviar IP há ${DIAS_ATRASO}+ dias`, atrasadas.join('\n'));
+  }
+}
+
+// Cria a aba se não existir e mantém o cabeçalho atualizado.
+function aba_(ss, nome, cab) {
+  let sh = ss.getSheetByName(nome);
+  if (!sh) {
+    sh = ss.insertSheet(nome);
+    sh.setFrozenRows(1);
+    if (nome === ABA_LOJAS) sh.getRange('C:E').setNumberFormat('@');  // data e IPs como texto
+  }
+  const atual = sh.getRange(1, 1, 1, cab.length).getValues()[0];
+  if (atual.join('|') !== cab.join('|')) {
+    sh.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold');
+  }
+  return sh;
+}
+
+// Data da célula como texto dd/MM/yyyy (a planilha pode devolver Date ou texto).
+function dia_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, FUSO, 'dd/MM/yyyy');
+  return String(v || '');
+}
+
+function norm_(s) { return String(s).trim().toLowerCase(); }
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}

@@ -1,0 +1,110 @@
+# Continuar o projeto IP Lojas no PC
+
+## Como usar este arquivo
+
+1. Descompacte o `ip-lojas.zip` numa pasta do PC, por exemplo `C:\Projetos\ip-lojas`.
+2. No Claude Desktop, abra o **Claude Code** e escolha essa pasta.
+3. Copie o texto do quadro abaixo e cole como primeira mensagem.
+
+---
+
+```
+Estou continuando o projeto "IP Lojas" que está nesta pasta. Leia o README.md e o CONTINUAR.md.
+
+Resumo: é um app Android (Kotlin, WorkManager) que roda em cada loja dos meus clientes,
+descobre o IP externo 1x por dia e envia para uma Planilha Google via Apps Script
+(servidor-apps-script/Code.gs). Na aba "Lojas" fica o IP atual de cada loja.
+
+Situação: o código foi escrito mas AINDA NÃO FOI COMPILADO nem testado (o ambiente
+anterior não tinha Android SDK). Próximo passo: compilar o APK aqui no meu PC,
+corrigir eventuais erros de build e me ajudar a instalar e testar.
+```
+
+---
+
+## Situação atual
+
+| Parte | Estado |
+|---|---|
+| Receptor (Apps Script + Planilha) | PUBLICADO em 01/12/2026: planilha "IPs das Lojas", projeto "IP Lojas" (URL /exec em Implantar › Gerenciar implantações; TOKEN só no Code.gs publicado) |
+| App Android | COMPILADO em 01/12/2026 no PC (JDK 17 Temurin + SDK em %LOCALAPPDATA%\Android\Sdk): app\build\outputs\apk\release\app-release.apk |
+| Build automático no GitHub | Workflow pronto (`.github/workflows/build-apk.yml`) |
+| Teste em aparelho real | Não feito |
+
+## Próximos passos
+
+1. **Planilha:** siga o passo 1 do `README.md`, publique o Apps Script e anote a URL `/exec` e o TOKEN.
+2. **APK:** escolha uma das opções.
+   - No Android Studio: *Open* → pasta do projeto → aguarde o Gradle sincronizar → **Build → Build APK(s)**.
+   - No terminal, com o Android SDK instalado: `gradlew.bat assembleRelease`.
+     O APK sai em `app\build\outputs\apk\release\`.
+3. **Teste:** instale num Android no Wi-Fi, preencha os campos, toque em "Enviar agora" e confira a linha na planilha.
+4. **Implantação:** instale em cada loja usando sempre o mesmo nome de Cliente/Loja.
+
+## Decisões já tomadas (para não refazer)
+
+- **Destino dos dados:** Planilha Google via Apps Script. É grátis e não precisa de servidor.
+- **Segurança:** token compartilhado, definido no `Code.gs` e digitado no app.
+- **Rede:** o app só envia via Wi-Fi ou cabo. Pelos dados móveis o IP seria da operadora.
+- **Consulta do IP:** api.ipify.org, com reserva em icanhazip.com, ifconfig.me e checkip.amazonaws.com.
+- **Android:** mínimo Android 8 (minSdk 26), alvo SDK 35, AGP 8.7.3, Kotlin 2.0.21, Gradle 8.14.3, Java 17.
+- **APK:** o release é assinado com a chave de debug, para instalar manualmente (fora da Play Store).
+
+## Ideias para depois (opcional)
+
+- Enviar mais de uma vez por dia, ou também quando o Wi-Fi reconectar.
+- Restringir ao Wi-Fi da loja, conferindo o nome da rede (SSID). Isso exige a permissão de localização.
+- Pré-configurar URL e Token no APK para só digitar Cliente/Loja em cada loja.
+- Assinar com uma chave própria para poder atualizar o app sem desinstalar.
+
+## Mudanças de 01/12/2026 (versão 1.1)
+
+- 1º acesso pede só **Telefone (com DDD)** e **Nome da loja**; depois mostra "Tudo pronto" e o app roda sozinho.
+  Ler o número do chip foi descartado: exige permissão de telefone e quase sempre vem vazio.
+- URL e TOKEN embutidos no APK, lidos de `servidor.properties` (fora do Git; modelo em `servidor.properties.example`).
+  No GitHub Actions: variáveis de ambiente `SERVIDOR_URL` e `SERVIDOR_TOKEN`.
+- Planilha: coluna "Cliente" virou "Telefone" (o app manda o telefone no campo `cliente`). Apps Script na versão 2, mesma URL.
+- Compilar: `$env:JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot"; .\gradlew.bat assembleRelease`
+
+## Mudanças de 01/12/2026 (versão 1.2)
+
+- Envio 2x por dia: manhã (9h) e tarde (15h). Cada turno é um OneTimeWork único (`envio-ip-manha`/`envio-ip-tarde`)
+  que, ao terminar, agenda o do dia seguinte (APPEND_OR_REPLACE). Sem Wi-Fi: tenta de novo (30 min, exponencial, até 5x).
+  O Android pode atrasar alguns minutos (modo de economia).
+- "Enviar agora (teste)": roda na hora, 1 tentativa, e mostra uma janela "✅ Enviado com sucesso" / "❌ Não foi enviado"
+  com o motivo. O turno do teste é pela hora (antes do meio-dia = manhã).
+- Planilha (Apps Script versão 4): aba Lojas = Telefone, Loja, Data, Manhã (9h), Tarde (15h), Última atualização,
+  IP anterior, IP mudou em, Tipo de rede, Aparelho, Versão app. Dia novo limpa Manhã/Tarde (só os IPs de hoje).
+  Data gravada como texto (apóstrofo), senão a planilha vira data e a comparação do dia falha.
+  Historico ganhou a coluna Turno. A aba antiga ficou como "Lojas (antigo)".
+
+## Chave de assinatura própria (01/12/2026, versão 1.3)
+
+- Pasta `assinatura/` (fora do Git): `ip-lojas.jks` + `assinatura.properties` (alias e senha).
+  Certificado "CN=IP Lojas, C=BR", SHA-256 86:BC:6F:FE:...:81:BB. Validade ~27 anos.
+- FAZER CÓPIA DE SEGURANÇA da pasta `assinatura/`: sem ela não dá para atualizar o app nas lojas
+  (outra chave = Android recusa atualizar; teria de desinstalar e instalar em cada loja).
+- Sem a pasta, o build de release sai SEM assinatura (não instala) — de propósito, para não gerar APK com outra chave.
+- Quem tinha a versão 1.0–1.2 (chave de debug) precisa DESINSTALAR uma vez antes de instalar a 1.3.
+- O GitHub Actions (build-apk.yml) não tem a chave: o APK de lá sai sem assinatura.
+
+## Atualização automática e ícone (01/12/2026, versão 1.6)
+
+- Ícone: "GRUPO STI" com circuitos (recorte do logo da Área de Trabalho), fundo branco
+  (`res/drawable-nodpi/ic_launcher_fg.png`, adaptativo).
+- `Atualizador.kt`: o app pergunta ao Apps Script (`GET <URL>?acao=versao`) a versão atual. Se o código for maior
+  que o instalado: ao ABRIR o app mostra "Nova versão disponível" (Depois / Atualizar); nos envios das 9h/15h mostra
+  NOTIFICAÇÃO (1x por dia por versão). Atualizar = baixa o APK (barra de progresso) para cache/atualizacao/ e abre a
+  tela padrão do Android (ACTION_INSTALL_PACKAGE via FileProvider `${applicationId}.arquivos`); a pessoa confirma.
+  1ª vez pede "Permitir desta fonte" para o próprio IP Lojas.
+  ATENÇÃO (01/12/2026): a 1.6 usava PackageInstaller + BroadcastReceiver e NÃO FUNCIONOU no Samsung (Android 14/15
+  bloqueia abrir a confirmação a partir do receiver): baixava e nada acontecia. Trocado na 1.8. Quem tem a 1.6
+  precisa instalar à mão uma vez. TESTADO em 01/12/2026: tablet Samsung SM-X216B atualizou 1.9 -> 2.0 pela janela.
+  Android 13+: pede permissão de notificação no cadastro (ou 1x ao abrir, para quem já tinha cadastro).
+- Servidor (Apps Script versão 5): aba "Versao" da planilha, linha 2 = código | nome (com apóstrofo, senão vira data) |
+  link. Link fixo do APK no Drive (pasta APK, "qualquer pessoa com o link" = leitor):
+  (link de download direto do APK no Drive; o atual fica na aba "Versao" da planilha)
+  (`confirm=t` pula o aviso de "verificação de vírus" que o Drive mostra para APK). Substituir o arquivo mantém o link.
+- Publicar versão nova: subir versionCode/versionName -> `publicar-versao.ps1` -> esperar o Drive sincronizar ->
+  mudar a aba "Versao". Quem está na 1.5 ou antes precisa instalar a 1.6 à mão (não tem o atualizador).
+- Risco aceito pelo usuário: com o link aberto, quem pegar o APK pode ler o TOKEN (só daria para mandar IPs falsos).
