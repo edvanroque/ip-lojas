@@ -152,7 +152,8 @@ function atualizarRelogio_(sh, cabecalho, linha, ip) {
 }
 
 // Roda todo dia (acionadores das 10h e 16h, criados por criarAcionadores): loja SEM link no Relógio de Ponto
-// -> abre https://IP:9090 da loja; se for um relógio Control iD, preenche o link. Loja sem relógio fica vazia
+// -> procura o relógio Control iD no IP da loja, primeiro na porta 9090 e depois sem porta (lojas com
+// configuração antiga, ex. https://IP/#page=login); achou -> preenche o link. Loja sem relógio fica vazia
 // (e é testada de novo no dia seguinte, caso o IP mude ou o relógio seja ligado).
 function preencherRelogios() {
   const sh = SpreadsheetApp.getActive().getSheetByName(ABA_LOJAS);
@@ -163,21 +164,23 @@ function preencherRelogios() {
   for (let i = 1; i < dados.length; i++) {
     if (String(dados[i][col] || '').trim()) continue;
     const ip = String(dados[i][C_TARDE] || dados[i][C_MANHA] || '').trim();
-    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) || !ehRelogio_(ip)) continue;
-    const texto = ip + ':9090/#page=login';
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) continue;
+    const porta = [':9090', ''].find(pt => ehRelogio_(ip, pt));
+    if (porta === undefined) continue;
+    const texto = ip + porta + '/#page=login';
     sh.getRange(i + 1, col + 1).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texto).setLinkUrl('https://' + texto).build());
   }
 }
 
-// O relógio usa certificado próprio (por isso validateHttpsCertificates: false).
-function ehRelogio_(ip) {
+// O relógio usa certificado próprio (por isso validateHttpsCertificates: false). porta = ':9090' ou '' (443).
+function ehRelogio_(ip, porta) {
   try {
-    const r = UrlFetchApp.fetch('https://' + ip + ':9090/', { muteHttpExceptions: true, validateHttpsCertificates: false });
+    const r = UrlFetchApp.fetch('https://' + ip + porta + '/', { muteHttpExceptions: true, validateHttpsCertificates: false });
     return r.getResponseCode() === 200 && /Control iD/i.test(r.getContentText('ISO-8859-1'));
   } catch (e) {
-    // Alguns relógios fecham a conexão no meio (o Google chama de "Erro de SSL"): a porta 9090 respondeu
-    // com HTTPS, então é o relógio. "Endereço não disponível" = loja sem relógio.
-    console.log('Relógio ' + ip + ': ' + e);
+    // Os relógios Control iD fecham a conexão no meio para o Google ("Erro de SSL"), com ou sem porta:
+    // isso conta como relógio. "Endereço não disponível" = não tem nada nessa porta.
+    console.log('Relógio ' + ip + porta + ': ' + e);
     return /SSL/i.test(String(e));
   }
 }

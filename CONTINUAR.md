@@ -131,3 +131,6 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   ("Endereço não disponível") fica vazia e é testada de novo no dia seguinte. Permissões novas: serviço externo e
   execução em segundo plano; se o Google pedir de novo, rodar `autorizar` no editor. Os acionadores usam o código
   salvo (não precisa de nova implantação).
+- SEM PORTA (04/12/2026, aviso do usuário): lojas com configuração antiga têm o relógio sem porta
+  (`https://IP/#page=login`, ex. Vila Branca). `preencherRelogios` testa `:9090` e depois sem porta; o link sai no
+  formato que achou. "Erro de SSL" do Google conta como relógio nos dois casos (os Control iD dão esse erro).
