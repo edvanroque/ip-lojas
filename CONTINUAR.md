@@ -125,3 +125,9 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   link do relógio da loja (ex. `203.0.113.45:9090/#page=login`). A cada envio, se o link tem um IP diferente do novo,
   o servidor troca SÓ o IP (`atualizarRelogio_`) e regrava como link clicável (sem `https://` no texto, o link ganha).
   Link com nome (ddns) e célula vazia ficam iguais. Testado com uma loja de teste (apagada depois).
+- PREENCHER SOZINHO (04/12/2026, pedido do usuário: "quando entrar número novo"): `preencherRelogios` roda todo dia às
+  10h e 16h (acionadores criados por `criarAcionadores`, rodar 1x no editor). Loja SEM link: abre https://IP:9090; se
+  for relógio Control iD (ou "Erro de SSL" do Google, que um dos relógios dá), preenche o link. Loja sem relógio
+  ("Endereço não disponível") fica vazia e é testada de novo no dia seguinte. Permissões novas: serviço externo e
+  execução em segundo plano; se o Google pedir de novo, rodar `autorizar` no editor. Os acionadores usam o código
+  salvo (não precisa de nova implantação).

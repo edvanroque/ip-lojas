@@ -151,6 +151,49 @@ function atualizarRelogio_(sh, cabecalho, linha, ip) {
   cel.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(novo).setLinkUrl(url).build());
 }
 
+// Roda todo dia (acionadores das 10h e 16h, criados por criarAcionadores): loja SEM link no Relógio de Ponto
+// -> abre https://IP:9090 da loja; se for um relógio Control iD, preenche o link. Loja sem relógio fica vazia
+// (e é testada de novo no dia seguinte, caso o IP mude ou o relógio seja ligado).
+function preencherRelogios() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(ABA_LOJAS);
+  if (!sh) return;
+  const dados = sh.getDataRange().getValues();
+  const col = dados[0].findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
+  if (col < 0) return;
+  for (let i = 1; i < dados.length; i++) {
+    if (String(dados[i][col] || '').trim()) continue;
+    const ip = String(dados[i][C_TARDE] || dados[i][C_MANHA] || '').trim();
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) || !ehRelogio_(ip)) continue;
+    const texto = ip + ':9090/#page=login';
+    sh.getRange(i + 1, col + 1).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texto).setLinkUrl('https://' + texto).build());
+  }
+}
+
+// O relógio usa certificado próprio (por isso validateHttpsCertificates: false).
+function ehRelogio_(ip) {
+  try {
+    const r = UrlFetchApp.fetch('https://' + ip + ':9090/', { muteHttpExceptions: true, validateHttpsCertificates: false });
+    return r.getResponseCode() === 200 && /Control iD/i.test(r.getContentText('ISO-8859-1'));
+  } catch (e) {
+    // Alguns relógios fecham a conexão no meio (o Google chama de "Erro de SSL"): a porta 9090 respondeu
+    // com HTTPS, então é o relógio. "Endereço não disponível" = loja sem relógio.
+    console.log('Relógio ' + ip + ': ' + e);
+    return /SSL/i.test(String(e));
+  }
+}
+
+// Rode UMA vez no editor (Executar > criarAcionadores): agenda preencherRelogios às 10h e 16h.
+function criarAcionadores() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'preencherRelogios').forEach(t => ScriptApp.deleteTrigger(t));
+  [10, 16].forEach(h => ScriptApp.newTrigger('preencherRelogios').timeBased().atHour(h).everyDays(1).inTimezone(FUSO).create());
+}
+
+// Rode no editor se o Google pedir permissão de novo (abre a janela de autorização com todas as permissões).
+function autorizar() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
+  UrlFetchApp.fetch('https://www.google.com', { muteHttpExceptions: true });
+}
+
 function norm_(s) { return String(s).trim().toLowerCase(); }
 
 function json_(obj) {
