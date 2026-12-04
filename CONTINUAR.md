@@ -118,3 +118,10 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
 - BUG corrigido: em pt-BR, IP com todos os grupos de 3 dígitos (ex. 186.194.170.196) virava NÚMERO (pontos = milhar)
   e ainda gerava "IP mudou" falso. Colunas de IP marcadas como texto e o servidor grava com apóstrofo (`txt_`).
   5 valores estragados de 03/12 corrigidos à mão.
+
+## Relógio de Ponto (04/12/2026, Apps Script versão 7)
+
+- Coluna "Relógio de Ponto" na aba Lojas (criada pelo usuário; achada pelo NOME do cabeçalho, pode mudar de lugar):
+  link do relógio da loja (ex. `203.0.113.45:9090/#page=login`). A cada envio, se o link tem um IP diferente do novo,
+  o servidor troca SÓ o IP (`atualizarRelogio_`) e regrava como link clicável (sem `https://` no texto, o link ganha).
+  Link com nome (ddns) e célula vazia ficam iguais. Testado com uma loja de teste (apagada depois).

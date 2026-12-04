@@ -73,6 +73,9 @@ function doPost(e) {
         ]]);
       }
 
+      // Relógio de Ponto: troca só o IP dentro do link da loja (se a coluna existir).
+      if (linha !== -1) atualizarRelogio_(sh, dados[0], linha, ip);
+
       if (mudou && EMAIL_ALERTA) {
         MailApp.sendEmail(EMAIL_ALERTA, `IP mudou: ${cliente} / ${loja}`, `Telefone: ${cliente}\nLoja: ${loja}\nIP novo: ${ip}\nTurno: ${turno}\nData: ${agora}`);
       }
@@ -132,6 +135,21 @@ function dia_(v) {
 
 // Grava como texto (apóstrofo): a planilha em pt-BR transforma IPs como 186.194.170.196 em número.
 function txt_(v) { return v === '' || v == null ? '' : "'" + v; }
+
+// Coluna "Relógio de Ponto" (achada pelo nome do cabeçalho): se o link da loja tem um IP diferente do
+// IP novo, troca só o IP e mantém o resto (porta, caminho) com o link clicável. Link com nome (ddns) fica igual.
+function atualizarRelogio_(sh, cabecalho, linha, ip) {
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return;
+  const col = cabecalho.findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
+  if (col < 0) return;
+  const cel = sh.getRange(linha, col + 1);
+  const atual = String(cel.getValue() || '');
+  const achou = atual.match(/\b\d{1,3}(\.\d{1,3}){3}\b/);
+  if (!achou || achou[0] === ip) return;
+  const novo = atual.replace(achou[0], ip);
+  const url = /^https?:\/\//i.test(novo) ? novo : 'https://' + novo;
+  cel.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(novo).setLinkUrl(url).build());
+}
 
 function norm_(s) { return String(s).trim().toLowerCase(); }
 
