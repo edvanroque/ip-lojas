@@ -73,8 +73,11 @@ function doPost(e) {
         ]]);
       }
 
-      // Relógio de Ponto: troca só o IP dentro do link da loja (se a coluna existir).
-      if (linha !== -1) atualizarRelogio_(sh, dados[0], linha, ip);
+      // Relógio de Ponto: troca só o IP dentro do link da loja (se a coluna existir) e avisa no WhatsApp.
+      if (linha !== -1) {
+        const link = atualizarRelogio_(sh, dados[0], linha, ip);
+        if (link) avisarWhats_(`🔄 *IP da loja mudou*\n🏪 ${loja}\n📞 ${cliente}\n🌐 IP novo: ${ip} (antes ${link.antes})\n\n⏰ *Relógio de ponto:*\n${link.url}`);
+      }
 
       if (mudou && EMAIL_ALERTA) {
         MailApp.sendEmail(EMAIL_ALERTA, `IP mudou: ${cliente} / ${loja}`, `Telefone: ${cliente}\nLoja: ${loja}\nIP novo: ${ip}\nTurno: ${turno}\nData: ${agora}`);
@@ -149,6 +152,39 @@ function atualizarRelogio_(sh, cabecalho, linha, ip) {
   const novo = atual.replace(achou[0], ip);
   const url = /^https?:\/\//i.test(novo) ? novo : 'https://' + novo;
   cel.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(novo).setLinkUrl(url).build());
+  return { antes: achou[0], url: url };
+}
+
+// Aviso no WhatsApp pela plataforma (zap.chatbotsti.com.br), saindo da conexão GrupoSTI.
+// Propriedades do script (Configurações do projeto > Propriedades do script), fora do código:
+//   ZAP_TOKEN_GRUPOSTI = token da conexão GrupoSTI ("Token para integração externa")
+//   WHATS_AVISO        = número que recebe (o Particular), só números com 55 e DDD
+// Sem as duas, não avisa. Falha no aviso não atrapalha o envio do IP.
+function avisarWhats_(texto) {
+  const p = PropertiesService.getScriptProperties();
+  const token = p.getProperty('ZAP_TOKEN_GRUPOSTI');
+  const numero = String(p.getProperty('WHATS_AVISO') || '').replace(/\D/g, '');
+  if (!token || !numero) return false;
+  try {
+    const r = UrlFetchApp.fetch(p.getProperty('ZAP_API_URL') || 'https://api.chatbotsti.com.br/api/messages/send', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + token },
+      payload: JSON.stringify({ number: numero, body: texto, noRegister: true }),
+      muteHttpExceptions: true
+    });
+    console.log('Aviso WhatsApp: HTTP ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 150));
+    return r.getResponseCode() < 300;
+  } catch (e) {
+    console.log('Aviso WhatsApp falhou: ' + e);
+    return false;
+  }
+}
+
+// Rode no editor para testar o aviso (manda uma mensagem de teste para o número WHATS_AVISO).
+function testarAviso() {
+  const ok = avisarWhats_('✅ Teste do IP Lojas: os avisos de troca de IP vão chegar aqui, com o link do relógio de ponto.');
+  console.log(ok ? 'Aviso enviado' : 'Não enviou: confira ZAP_TOKEN_GRUPOSTI e WHATS_AVISO nas Propriedades do script');
 }
 
 // Roda todo dia (acionadores das 10h e 16h, criados por criarAcionadores): loja SEM link no Relógio de Ponto

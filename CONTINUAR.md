@@ -134,3 +134,10 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
 - SEM PORTA (04/12/2026, aviso do usuário): lojas com configuração antiga têm o relógio sem porta
   (`https://IP/#page=login`, ex. Vila Branca). `preencherRelogios` testa `:9090` e depois sem porta; o link sai no
   formato que achou. "Erro de SSL" do Google conta como relógio nos dois casos (os Control iD dão esse erro).
+- AVISO NO WHATSAPP (05/12/2026, Apps Script versão 8, pedido do usuário): quando o IP do link do relógio é trocado,
+  `avisarWhats_` manda ao número Particular "IP da loja mudou" (loja, telefone, IP novo e antigo, link do relógio).
+  SAI DA CONEXÃO GrupoSTI (nunca a Achadinhos) pela API da plataforma (POST api.chatbotsti.com.br/api/messages/send,
+  Bearer = "Token para integração externa" da conexão). Propriedades do script (fora do código):
+  `ZAP_TOKEN_GRUPOSTI` (token da GrupoSTI, 30 letras) e `WHATS_AVISO` (55 + DDD + número). Teste: rodar `testarAviso`
+  no editor (05/12: HTTP 200 SUCCESS). 401 ERR_SESSION_EXPIRED = token errado. CUIDADO: o ↻ verde ao lado do token na
+  plataforma gera um token NOVO (só vale se salvar a conexão; aí é preciso trocar aqui também).
