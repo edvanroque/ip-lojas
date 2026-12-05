@@ -233,6 +233,27 @@ function autorizar() {
   UrlFetchApp.fetch('https://www.google.com', { muteHttpExceptions: true });
 }
 
+// Rode no editor: manda ao WHATS_AVISO uma mensagem por loja que tem link do Relógio de Ponto (mesmo formato do aviso).
+function enviarTodosRelogios() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(ABA_LOJAS);
+  const dados = sh.getDataRange().getValues();
+  const col = dados[0].findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
+  if (col < 0) return;
+  let n = 0;
+  for (let i = 1; i < dados.length; i++) {
+    const r = dados[i];
+    const link = String(r[col] || '').trim();
+    if (!link) continue;
+    const url = /^https?:\/\//i.test(link) ? link : 'https://' + link;
+    const ip = String(r[C_TARDE] || r[C_MANHA] || '').trim();
+    const antes = String(r[C_IP_ANT] || '').trim() || '—';
+    const ok = avisarWhats_(`🔄 *IP da loja mudou*\n🏪 ${r[1]}\n📞 ${r[0]}\n🌐 IP novo: ${ip} (antes ${antes})\n\n⏰ *Relógio de ponto:*\n${url}`);
+    if (ok) n++;
+    Utilities.sleep(2000);
+  }
+  console.log('Mensagens enviadas: ' + n);
+}
+
 function norm_(s) { return String(s).trim().toLowerCase(); }
 
 function json_(obj) {
