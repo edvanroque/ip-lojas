@@ -145,3 +145,6 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   16h (acionadores de `criarAcionadores`, junto com `preencherRelogios`) e manda ao Particular "IP Lojas — data (manhã/
   tarde)": lojas que mudaram de IP hoje (IP novo, antigo e link do relógio) ou "Nenhuma loja mudou de IP hoje", quantas
   enviaram o IP no turno e quais faltam. `enviarTodosRelogios` (rodar à mão) manda o link de todas as lojas.
+- TURNO PELA HORA DO SERVIDOR (07/12/2026, v9; a loja Max caía na coluna das 15h de manhã): o `doPost` não usa mais o
+  `turno` que o app manda; antes do meio-dia = Manhã, depois = Tarde. Causa: o envio da tarde que fica preso (celular
+  desligado/sem internet) sai na manhã seguinte ainda marcado "tarde". O app não precisou mudar.

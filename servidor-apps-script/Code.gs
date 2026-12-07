@@ -38,8 +38,9 @@ function doPost(e) {
     const versao = String(d.versao || '');
     const agora = new Date();
     const hoje = Utilities.formatDate(agora, FUSO, 'dd/MM/yyyy');
-    let turno = String(d.turno || '');
-    if (turno !== 'manha' && turno !== 'tarde') turno = Number(Utilities.formatDate(agora, FUSO, 'H')) < 12 ? 'manha' : 'tarde';
+    // Turno pela HORA em que o envio chegou (antes do meio-dia = manhã). O turno que o app manda não vale: um envio
+    // da tarde que ficou preso (celular desligado/sem internet) sai na manhã seguinte e caía na coluna errada.
+    const turno = Number(Utilities.formatDate(agora, FUSO, 'H')) < 12 ? 'manha' : 'tarde';
 
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
