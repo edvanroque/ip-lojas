@@ -221,10 +221,42 @@ function ehRelogio_(ip, porta) {
   }
 }
 
-// Rode UMA vez no editor (Executar > criarAcionadores): agenda preencherRelogios às 10h e 16h.
+// Resumo no WhatsApp (acionadores das 10h e 16h, criados por criarAcionadores): diz se alguma loja mudou de IP hoje
+// (com o link do relógio) ou que não houve alteração, e quais lojas ainda não enviaram o IP neste turno.
+function resumoDiario() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(ABA_LOJAS);
+  if (!sh) return;
+  const dados = sh.getDataRange().getValues();
+  const col = dados[0].findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
+  const agora = new Date();
+  const hoje = Utilities.formatDate(agora, FUSO, 'dd/MM/yyyy');
+  const manha = Number(Utilities.formatDate(agora, FUSO, 'H')) < 12;
+  const mudaram = [], faltam = [];
+  let total = 0;
+  for (let i = 1; i < dados.length; i++) {
+    const r = dados[i];
+    if (!String(r[1] || '').trim()) continue;
+    total++;
+    const enviou = dia_(r[C_DATA]) === hoje && String((manha ? r[C_MANHA] : r[C_TARDE]) || '').trim() !== '';
+    if (!enviou) faltam.push(r[1]);
+    if (dia_(r[C_MUDOU]) === hoje) {
+      const link = col < 0 ? '' : String(r[col] || '').trim();
+      const url = !link ? '' : (/^https?:\/\//i.test(link) ? link : 'https://' + link);
+      mudaram.push(`🏪 ${r[1]}\n🌐 IP novo: ${String(r[C_TARDE] || r[C_MANHA] || '')} (antes ${r[C_IP_ANT] || '—'})` + (url ? `\n⏰ ${url}` : ''));
+    }
+  }
+  let texto = `📋 *IP Lojas — ${hoje} (${manha ? 'manhã' : 'tarde'})*\n`;
+  texto += mudaram.length ? `🔄 *${mudaram.length} loja(s) mudaram de IP hoje:*\n\n${mudaram.join('\n\n')}\n` : '✅ Nenhuma loja mudou de IP hoje.\n';
+  texto += `\n📶 Enviaram o IP: ${total - faltam.length} de ${total}`;
+  if (faltam.length) texto += `\n⚠️ Ainda sem envio: ${faltam.join(', ')}`;
+  avisarWhats_(texto);
+}
+
+// Rode UMA vez no editor (Executar > criarAcionadores): agenda preencherRelogios e resumoDiario às 10h e 16h.
 function criarAcionadores() {
-  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'preencherRelogios').forEach(t => ScriptApp.deleteTrigger(t));
-  [10, 16].forEach(h => ScriptApp.newTrigger('preencherRelogios').timeBased().atHour(h).everyDays(1).inTimezone(FUSO).create());
+  const fs = ['preencherRelogios', 'resumoDiario'];
+  ScriptApp.getProjectTriggers().filter(t => fs.includes(t.getHandlerFunction())).forEach(t => ScriptApp.deleteTrigger(t));
+  fs.forEach(f => [10, 16].forEach(h => ScriptApp.newTrigger(f).timeBased().atHour(h).everyDays(1).inTimezone(FUSO).create()));
 }
 
 // Rode no editor se o Google pedir permissão de novo (abre a janela de autorização com todas as permissões).

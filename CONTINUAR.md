@@ -141,3 +141,7 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   `ZAP_TOKEN_GRUPOSTI` (token da GrupoSTI, 30 letras) e `WHATS_AVISO` (55 + DDD + número). Teste: rodar `testarAviso`
   no editor (05/12: HTTP 200 SUCCESS). 401 ERR_SESSION_EXPIRED = token errado. CUIDADO: o ↻ verde ao lado do token na
   plataforma gera um token NOVO (só vale se salvar a conexão; aí é preciso trocar aqui também).
+- RESUMO DIÁRIO (07/12/2026, pedido do usuário: avisar também quando NÃO houve mudança): `resumoDiario` roda às 10h e
+  16h (acionadores de `criarAcionadores`, junto com `preencherRelogios`) e manda ao Particular "IP Lojas — data (manhã/
+  tarde)": lojas que mudaram de IP hoje (IP novo, antigo e link do relógio) ou "Nenhuma loja mudou de IP hoje", quantas
+  enviaram o IP no turno e quais faltam. `enviarTodosRelogios` (rodar à mão) manda o link de todas as lojas.
