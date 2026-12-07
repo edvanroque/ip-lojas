@@ -42,6 +42,7 @@ function doPost(e) {
     // da tarde que ficou preso (celular desligado/sem internet) sai na manhã seguinte e caía na coluna errada.
     const turno = Number(Utilities.formatDate(agora, FUSO, 'H')) < 12 ? 'manha' : 'tarde';
 
+    let mudou = false, aviso = '';
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
@@ -55,13 +56,20 @@ function doPost(e) {
         if (norm_(dados[i][0]) === norm_(cliente) && norm_(dados[i][1]) === norm_(loja)) { linha = i + 1; break; }
       }
 
-      let mudou = false;
+      // Nome trocado na planilha (ex.: a loja foi renomeada lá): se o telefone só aparece numa linha, é ela.
+      if (linha === -1) {
+        const mesmas = [];
+        for (let i = 1; i < dados.length; i++) if (norm_(dados[i][0]) === norm_(cliente)) mesmas.push(i + 1);
+        if (mesmas.length === 1) linha = mesmas[0];
+      }
+
+      let ultimo = '';
       if (linha === -1) {
         sh.appendRow([cliente, loja, "'" + hoje, turno === 'manha' ? "'" + ip : '', turno === 'tarde' ? "'" + ip : '', agora, '', '', rede, aparelho, versao]);
       } else {
         const r = dados[linha - 1];
         // Último IP conhecido (antes de limpar o dia anterior)
-        const ultimo = String(r[C_TARDE] || r[C_MANHA] || '');
+        ultimo = String(r[C_TARDE] || r[C_MANHA] || '');
         let manha = r[C_MANHA], tarde = r[C_TARDE];
         if (dia_(r[C_DATA]) !== hoje) { manha = ''; tarde = ''; }  // dia novo: mostra só os IPs de hoje
         if (turno === 'manha') manha = ip; else tarde = ip;
@@ -74,19 +82,24 @@ function doPost(e) {
         ]]);
       }
 
-      // Relógio de Ponto: troca só o IP dentro do link da loja (se a coluna existir) e avisa no WhatsApp.
+      // Relógio de Ponto: troca só o IP dentro do link da loja (se a coluna existir).
+      // Aviso no WhatsApp sempre que o IP mudou (com ou sem link de relógio) ou que o link foi trocado.
       if (linha !== -1) {
         const link = atualizarRelogio_(sh, dados[0], linha, ip);
-        if (link) avisarWhats_(`🔄 *IP da loja mudou*\n🏪 ${loja}\n📞 ${cliente}\n🌐 IP novo: ${ip} (antes ${link.antes})\n\n⏰ *Relógio de ponto:*\n${link.url}`);
+        if (mudou || (link && link.trocou)) {
+          aviso = `🔄 *IP da loja mudou*\n🏪 ${dados[linha - 1][1]}\n📞 ${cliente}\n🌐 IP novo: ${ip} (antes ${mudou ? ultimo : link.antes})\n\n` +
+            (link ? `⏰ *Relógio de ponto:*\n${link.url}` : '⏰ Loja sem link de relógio na planilha');
+        }
       }
 
       if (mudou && EMAIL_ALERTA) {
         MailApp.sendEmail(EMAIL_ALERTA, `IP mudou: ${cliente} / ${loja}`, `Telefone: ${cliente}\nLoja: ${loja}\nIP novo: ${ip}\nTurno: ${turno}\nData: ${agora}`);
       }
-      return json_({ ok: true, ip: ip, turno: turno, mudou: mudou });
     } finally {
       lock.releaseLock();
     }
+    if (aviso) avisarWhats_(aviso);  // fora da trava: o aviso pode demorar e não segura os outros envios
+    return json_({ ok: true, ip: ip, turno: turno, mudou: mudou });
   } catch (err) {
     return json_({ ok: false, erro: String(err) });
   }
@@ -142,18 +155,19 @@ function txt_(v) { return v === '' || v == null ? '' : "'" + v; }
 
 // Coluna "Relógio de Ponto" (achada pelo nome do cabeçalho): se o link da loja tem um IP diferente do
 // IP novo, troca só o IP e mantém o resto (porta, caminho) com o link clicável. Link com nome (ddns) fica igual.
+// Devolve { url, trocou, antes } quando a loja tem link (trocado ou não); nada se não tem.
 function atualizarRelogio_(sh, cabecalho, linha, ip) {
-  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return;
   const col = cabecalho.findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
   if (col < 0) return;
   const cel = sh.getRange(linha, col + 1);
-  const atual = String(cel.getValue() || '');
+  const atual = String(cel.getValue() || '').trim();
+  if (!atual) return;
+  const comHttp = s => /^https?:\/\//i.test(s) ? s : 'https://' + s;
   const achou = atual.match(/\b\d{1,3}(\.\d{1,3}){3}\b/);
-  if (!achou || achou[0] === ip) return;
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) || !achou || achou[0] === ip) return { url: comHttp(atual), trocou: false };
   const novo = atual.replace(achou[0], ip);
-  const url = /^https?:\/\//i.test(novo) ? novo : 'https://' + novo;
-  cel.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(novo).setLinkUrl(url).build());
-  return { antes: achou[0], url: url };
+  cel.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(novo).setLinkUrl(comHttp(novo)).build());
+  return { antes: achou[0], url: comHttp(novo), trocou: true };
 }
 
 // Aviso no WhatsApp pela plataforma (zap.chatbotsti.com.br), saindo da conexão GrupoSTI.
@@ -165,20 +179,36 @@ function avisarWhats_(texto) {
   const p = PropertiesService.getScriptProperties();
   const token = p.getProperty('ZAP_TOKEN_GRUPOSTI');
   const numero = String(p.getProperty('WHATS_AVISO') || '').replace(/\D/g, '');
-  if (!token || !numero) return false;
+  if (!token || !numero) { registrarAviso_('não enviou: falta ZAP_TOKEN_GRUPOSTI ou WHATS_AVISO', texto); return false; }
+  let res = '';
+  for (let t = 1; t <= 2; t++) {  // 2 tentativas
+    try {
+      const r = UrlFetchApp.fetch(p.getProperty('ZAP_API_URL') || 'https://api.chatbotsti.com.br/api/messages/send', {
+        method: 'post',
+        contentType: 'application/json',
+        headers: { Authorization: 'Bearer ' + token },
+        payload: JSON.stringify({ number: numero, body: texto, noRegister: true }),
+        muteHttpExceptions: true
+      });
+      res = 'HTTP ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 150);
+      console.log('Aviso WhatsApp: ' + res);
+      if (r.getResponseCode() < 300) { registrarAviso_(res, texto); return true; }
+    } catch (e) {
+      res = 'falhou: ' + e;
+      console.log('Aviso WhatsApp ' + res);
+    }
+    if (t === 1) Utilities.sleep(3000);
+  }
+  registrarAviso_(res, texto);
+  return false;
+}
+
+// Aba "Avisos": cada aviso que o sistema tentou mandar e o que a plataforma respondeu (para conferir depois).
+function registrarAviso_(resultado, texto) {
   try {
-    const r = UrlFetchApp.fetch(p.getProperty('ZAP_API_URL') || 'https://api.chatbotsti.com.br/api/messages/send', {
-      method: 'post',
-      contentType: 'application/json',
-      headers: { Authorization: 'Bearer ' + token },
-      payload: JSON.stringify({ number: numero, body: texto, noRegister: true }),
-      muteHttpExceptions: true
-    });
-    console.log('Aviso WhatsApp: HTTP ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 150));
-    return r.getResponseCode() < 300;
+    aba_(SpreadsheetApp.getActive(), 'Avisos', ['Data/hora', 'Resultado', 'Mensagem']).appendRow([new Date(), resultado, String(texto).slice(0, 400)]);
   } catch (e) {
-    console.log('Aviso WhatsApp falhou: ' + e);
-    return false;
+    console.log('Registro do aviso falhou: ' + e);
   }
 }
 
