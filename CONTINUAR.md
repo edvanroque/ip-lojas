@@ -148,3 +148,11 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
 - TURNO PELA HORA DO SERVIDOR (07/12/2026, v9; a loja Max caía na coluna das 15h de manhã): o `doPost` não usa mais o
   `turno` que o app manda; antes do meio-dia = Manhã, depois = Tarde. Causa: o envio da tarde que fica preso (celular
   desligado/sem internet) sai na manhã seguinte ainda marcado "tarde". O app não precisou mudar.
+- AVISO QUE NÃO CHEGOU (07/12/2026, v10): a GMA mudou de IP às 15:00 e o usuário não recebeu o aviso; não deu para saber
+  o motivo (execução do app da Web não mostra registro). Mudanças: aviso sai SEMPRE que o IP muda (antes só quando o link
+  do relógio era trocado: loja sem link ou com link ddns não avisava), 2 tentativas, fora da trava, e cada tentativa fica
+  na aba "Avisos" (data, resposta da plataforma, mensagem) — é lá que se confere se um aviso saiu. Testado pelo app
+  publicado (/exec): HTTP 200 SUCCESS. "SUCCESS" na aba e mensagem não chegou = problema na plataforma/conexão GrupoSTI.
+- LOJA RENOMEADA NA PLANILHA (07/12/2026, v10): o usuário trocou "O Boticário Jacarei Shopping" por "JC2 Jacarei Shopping"
+  na planilha e o app (que manda o nome antigo) criou uma linha nova. Agora, sem linha com telefone + nome iguais, vale a
+  única linha com aquele telefone (o nome da planilha fica). Dá para renomear a loja direto na planilha.
