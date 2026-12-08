@@ -1,0 +1,19 @@
+IP LOJAS PARA WINDOWS
+=====================
+
+Para que serve: envia o IP da internet da loja para a planilha, todo dia as 9h e as 15h.
+O computador precisa estar na MESMA internet do relogio de ponto.
+
+COMO INSTALAR
+1. Extraia a pasta inteira do .zip (botao direito > Extrair tudo).
+2. De dois cliques em "Instalar IP Lojas".
+3. O Windows pergunta se pode fazer alteracoes: responda SIM.
+4. Digite o telefone da loja (com DDD) e o nome da loja.
+5. Espere a mensagem verde "PRONTO!". Pode fechar a janela.
+
+Nao fica nenhum programa aberto. Se o computador estiver desligado as 9h ou as 15h,
+o envio acontece assim que ele for ligado.
+
+PARA TROCAR O NOME OU O TELEFONE: abra o instalador de novo.
+PARA REMOVER: de dois cliques em "Desinstalar IP Lojas".
+PARA VER OS ULTIMOS ENVIOS: abra o arquivo C:\ProgramData\IPLojas\log.txt

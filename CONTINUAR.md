@@ -164,3 +164,11 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   WhatsApp. Os acionadores das 10h e 16h continuam (só avisam quando acham). Testado no editor em 08/12: Tauste, as 3
   tentativas na ordem, nada respondeu, aviso HTTP 200. O caminho pelo doPost (loja nova de verdade) ainda NÃO foi visto
   rodando: conferir na próxima loja nova (aba Avisos + Acionadores).
+- VERSÃO PARA WINDOWS (08/12/2026, pedido do usuário: "o mais simples"): pasta `windows/`. `enviar-ip.ps1` faz o mesmo
+  envio do app (mesmo servidor e campos; aparelho "PC <nome>", versão "win-1.0"; URL/TOKEN = marcas `@@URL@@`/`@@TOKEN@@`).
+  `instalar.ps1` (aberto pelo "Instalar IP Lojas.bat", pede administrador): pergunta telefone e loja, copia para
+  C:\ProgramData\IPLojas (config.json, log.txt) e cria a tarefa agendada "IP Lojas" (9h e 15h, conta SYSTEM, roda ao
+  ligar se perdeu a hora, repete 5x a cada 30 min se falhar) + envio de teste. `desinstalar.ps1` remove.
+  GERAR O PACOTE: `powershell -ExecutionPolicy Bypass -File .\windows\montar-pacote.ps1` -> põe URL/TOKEN do
+  servidor.properties e gera build\IP-Lojas-Windows.zip + cópia em Downloads (o .zip tem o TOKEN: NÃO vai para o Git).
+  Os .ps1 precisam de UTF-8 COM BOM (acentos no PowerShell 5.1). Sem atualização automática: versão nova = instalar de novo.
