@@ -171,4 +171,8 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   ligar se perdeu a hora, repete 5x a cada 30 min se falhar) + envio de teste. `desinstalar.ps1` remove.
   GERAR O PACOTE: `powershell -ExecutionPolicy Bypass -File .\windows\montar-pacote.ps1` -> põe URL/TOKEN do
   servidor.properties e gera build\IP-Lojas-Windows.zip + cópia em Downloads (o .zip tem o TOKEN: NÃO vai para o Git).
+  TESTADO em 08/12 16:07 no notebook (só o enviador, loja "TESTE WINDOWS", apagada depois): linha criada, aviso "Loja
+  nova" e o acionador testarRelogioLojaNova rodou sozinho 1 min depois (caminho do doPost da v11 conferido). O INSTALADOR
+  (tarefa agendada, janela de administrador) ainda NÃO foi rodado num PC. ATENÇÃO: IP que não responde demora ~50 s por
+  porta (154 s no teste); com 2+ lojas assim sem link o teste pode passar dos 6 min do Google (falta pôr limite de tempo).
   Os .ps1 precisam de UTF-8 COM BOM (acentos no PowerShell 5.1). Sem atualização automática: versão nova = instalar de novo.
