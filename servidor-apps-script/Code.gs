@@ -42,7 +42,7 @@ function doPost(e) {
     // da tarde que ficou preso (celular desligado/sem internet) sai na manhã seguinte e caía na coluna errada.
     const turno = Number(Utilities.formatDate(agora, FUSO, 'H')) < 12 ? 'manha' : 'tarde';
 
-    let mudou = false, aviso = '';
+    let mudou = false, aviso = '', nova = false, testar = false;
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
@@ -65,6 +65,7 @@ function doPost(e) {
 
       let ultimo = '';
       if (linha === -1) {
+        nova = true;
         sh.appendRow([cliente, loja, "'" + hoje, turno === 'manha' ? "'" + ip : '', turno === 'tarde' ? "'" + ip : '', agora, '', '', rede, aparelho, versao]);
       } else {
         const r = dados[linha - 1];
@@ -86,6 +87,7 @@ function doPost(e) {
       // Aviso no WhatsApp sempre que o IP mudou (com ou sem link de relógio) ou que o link foi trocado.
       if (linha !== -1) {
         const link = atualizarRelogio_(sh, dados[0], linha, ip);
+        if (mudou && !link) testar = true;  // IP novo numa loja sem link: testa o relógio de novo
         if (mudou || (link && link.trocou)) {
           aviso = `🔄 *IP da loja mudou*\n🏪 ${dados[linha - 1][1]}\n📞 ${cliente}\n🌐 IP novo: ${ip} (antes ${mudou ? ultimo : link.antes})\n\n` +
             (link ? `⏰ *Relógio de ponto:*\n${link.url}` : '⏰ Loja sem link de relógio na planilha');
@@ -98,6 +100,9 @@ function doPost(e) {
     } finally {
       lock.releaseLock();
     }
+    // Loja nova: avisa e testa o relógio de ponto (porta 9090, porta 80, sem porta) daqui a ~1 min.
+    if (nova) aviso = `🆕 *Loja nova no IP Lojas*\n🏪 ${loja}\n📞 ${cliente}\n🌐 IP: ${ip}\n\n⏰ Vou testar o relógio de ponto (porta 9090, porta 80 e sem porta) e aviso o resultado.`;
+    if (nova || testar) agendarTesteRelogio_();
     if (aviso) avisarWhats_(aviso);  // fora da trava: o aviso pode demorar e não segura os outros envios
     return json_({ ok: true, ip: ip, turno: turno, mudou: mudou });
   } catch (err) {
@@ -218,38 +223,74 @@ function testarAviso() {
   console.log(ok ? 'Aviso enviado' : 'Não enviou: confira ZAP_TOKEN_GRUPOSTI e WHATS_AVISO nas Propriedades do script');
 }
 
-// Roda todo dia (acionadores das 10h e 16h, criados por criarAcionadores): loja SEM link no Relógio de Ponto
-// -> procura o relógio Control iD no IP da loja, primeiro na porta 9090 e depois sem porta (lojas com
-// configuração antiga, ex. https://IP/#page=login); achou -> preenche o link. Loja sem relógio fica vazia
-// (e é testada de novo no dia seguinte, caso o IP mude ou o relógio seja ligado).
-function preencherRelogios() {
+// Roda todo dia (acionadores das 10h e 16h, criados por criarAcionadores) e ~1 min depois que chega uma loja
+// nova (ou que muda o IP de uma loja sem link; ver agendarTesteRelogio_): loja SEM link no Relógio de Ponto
+// -> procura o relógio Control iD no IP da loja, SEMPRE nesta ordem: porta 9090 (https), porta 80 (http) e
+// sem porta (https, 443). Achou -> preenche o link e avisa no WhatsApp. Loja sem relógio fica vazia (e é
+// testada de novo no próximo horário, caso o IP mude ou o relógio seja ligado).
+// avisarSemRelogio === true (teste da loja nova): o aviso diz também em quais lojas não achou nada.
+const TENTATIVAS_RELOGIO = [
+  { nome: 'porta 9090', pre: 'https://', porta: ':9090' },
+  { nome: 'porta 80', pre: 'http://', porta: '' },
+  { nome: 'sem porta', pre: 'https://', porta: '' }
+];
+
+function preencherRelogios(avisarSemRelogio) {
   const sh = SpreadsheetApp.getActive().getSheetByName(ABA_LOJAS);
   if (!sh) return;
   const dados = sh.getDataRange().getValues();
   const col = dados[0].findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
   if (col < 0) return;
+  const achados = [], sem = [];
   for (let i = 1; i < dados.length; i++) {
     if (String(dados[i][col] || '').trim()) continue;
     const ip = String(dados[i][C_TARDE] || dados[i][C_MANHA] || '').trim();
     if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) continue;
-    const porta = [':9090', ''].find(pt => ehRelogio_(ip, pt));
-    if (porta === undefined) continue;
-    const texto = ip + porta + '/#page=login';
-    sh.getRange(i + 1, col + 1).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texto).setLinkUrl('https://' + texto).build());
+    const t = TENTATIVAS_RELOGIO.find(x => ehRelogio_(ip, x));
+    if (!t) { sem.push(dados[i][1]); continue; }
+    // Porta 80 precisa do http:// escrito; nos outros o texto fica sem o https:// (como os links antigos).
+    const url = t.pre + ip + t.porta + '/#page=login';
+    const texto = t.pre === 'http://' ? url : ip + t.porta + '/#page=login';
+    sh.getRange(i + 1, col + 1).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texto).setLinkUrl(url).build());
+    achados.push(`🏪 ${dados[i][1]} (${t.nome})\n${url}`);
+  }
+  let texto = achados.length ? `⏰ *Relógio de ponto encontrado:*\n\n${achados.join('\n\n')}` : '';
+  if (avisarSemRelogio === true && sem.length) {
+    texto += (texto ? '\n\n' : '') + `⚠️ Não achei relógio (porta 9090, porta 80 e sem porta): ${sem.join(', ')}`;
+  }
+  if (texto) avisarWhats_(texto);
+}
+
+// Testa um endereço do relógio (t = item de TENTATIVAS_RELOGIO). O relógio usa certificado próprio
+// (por isso validateHttpsCertificates: false).
+function ehRelogio_(ip, t) {
+  const url = t.pre + ip + t.porta + '/';
+  try {
+    const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, validateHttpsCertificates: false });
+    return r.getResponseCode() === 200 && /Control iD/i.test(r.getContentText('ISO-8859-1'));
+  } catch (e) {
+    // Em https os relógios Control iD fecham a conexão no meio para o Google ("Erro de SSL"), com ou sem
+    // porta: isso conta como relógio. "Endereço não disponível" = não tem nada nessa porta.
+    console.log('Relógio ' + url + ': ' + e);
+    return t.pre === 'https://' && /SSL/i.test(String(e));
   }
 }
 
-// O relógio usa certificado próprio (por isso validateHttpsCertificates: false). porta = ':9090' ou '' (443).
-function ehRelogio_(ip, porta) {
+// Loja nova (ou IP novo numa loja sem link): agenda o teste do relógio para daqui a ~1 min. Fica fora do
+// doPost porque o teste das 3 portas pode demorar mais do que o app espera pela resposta.
+function agendarTesteRelogio_() {
   try {
-    const r = UrlFetchApp.fetch('https://' + ip + porta + '/', { muteHttpExceptions: true, validateHttpsCertificates: false });
-    return r.getResponseCode() === 200 && /Control iD/i.test(r.getContentText('ISO-8859-1'));
+    if (ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'testarRelogioLojaNova')) return;
+    ScriptApp.newTrigger('testarRelogioLojaNova').timeBased().after(60 * 1000).create();
   } catch (e) {
-    // Os relógios Control iD fecham a conexão no meio para o Google ("Erro de SSL"), com ou sem porta:
-    // isso conta como relógio. "Endereço não disponível" = não tem nada nessa porta.
-    console.log('Relógio ' + ip + porta + ': ' + e);
-    return /SSL/i.test(String(e));
+    registrarAviso_('não agendou o teste do relógio: ' + e, '');
   }
+}
+
+// Chamada pelo acionador de uma vez só (apaga o próprio acionador e testa as lojas sem link).
+function testarRelogioLojaNova() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'testarRelogioLojaNova').forEach(t => ScriptApp.deleteTrigger(t));
+  preencherRelogios(true);
 }
 
 // Resumo no WhatsApp (acionadores das 10h e 16h, criados por criarAcionadores): diz se alguma loja mudou de IP hoje

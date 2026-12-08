@@ -156,3 +156,11 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
 - LOJA RENOMEADA NA PLANILHA (07/12/2026, v10): o usuário trocou "O Boticário Jacarei Shopping" por "JC2 Jacarei Shopping"
   na planilha e o app (que manda o nome antigo) criou uma linha nova. Agora, sem linha com telefone + nome iguais, vale a
   única linha com aquele telefone (o nome da planilha fica). Dá para renomear a loja direto na planilha.
+- ORDEM DO TESTE DO RELÓGIO E LOJA NOVA (08/12/2026, v11, pedido do usuário): `TENTATIVAS_RELOGIO` = SEMPRE porta 9090
+  (https), depois porta 80 (http; só vale com resposta 200 + "Control iD") e depois sem porta (https). Link da porta 80
+  fica escrito com `http://`. Loja NOVA (linha criada no doPost) ou IP novo numa loja sem link -> aviso "🆕 Loja nova" e
+  `agendarTesteRelogio_` cria um acionador de uma vez só (~1 min) para `testarRelogioLojaNova`, que roda
+  `preencherRelogios(true)`: preenche o link, avisa "⏰ Relógio de ponto encontrado" ou "⚠️ Não achei relógio" no
+  WhatsApp. Os acionadores das 10h e 16h continuam (só avisam quando acham). Testado no editor em 08/12: Tauste, as 3
+  tentativas na ordem, nada respondeu, aviso HTTP 200. O caminho pelo doPost (loja nova de verdade) ainda NÃO foi visto
+  rodando: conferir na próxima loja nova (aba Avisos + Acionadores).
