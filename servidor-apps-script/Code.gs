@@ -234,6 +234,9 @@ const TENTATIVAS_RELOGIO = [
   { nome: 'porta 80', pre: 'http://', porta: '' },
   { nome: 'sem porta', pre: 'https://', porta: '' }
 ];
+// IP que não responde nada demora ~50 s por porta (150 s por loja) e o Google corta a execução aos 6 min:
+// depois de 3 min não começa loja nova (as que faltaram ficam para o próximo horário).
+const LIMITE_TESTE_MS = 3 * 60 * 1000;
 
 function preencherRelogios(avisarSemRelogio) {
   const sh = SpreadsheetApp.getActive().getSheetByName(ABA_LOJAS);
@@ -241,11 +244,12 @@ function preencherRelogios(avisarSemRelogio) {
   const dados = sh.getDataRange().getValues();
   const col = dados[0].findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
   if (col < 0) return;
-  const achados = [], sem = [];
-  for (let i = 1; i < dados.length; i++) {
+  const achados = [], sem = [], adiadas = [], inicio = Date.now();
+  for (let i = dados.length - 1; i >= 1; i--) {  // de baixo para cima: a loja nova é testada primeiro
     if (String(dados[i][col] || '').trim()) continue;
     const ip = String(dados[i][C_TARDE] || dados[i][C_MANHA] || '').trim();
     if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) continue;
+    if (Date.now() - inicio > LIMITE_TESTE_MS) { adiadas.push(dados[i][1]); continue; }
     const t = TENTATIVAS_RELOGIO.find(x => ehRelogio_(ip, x));
     if (!t) { sem.push(dados[i][1]); continue; }
     // Porta 80 precisa do http:// escrito; nos outros o texto fica sem o https:// (como os links antigos).
@@ -257,6 +261,9 @@ function preencherRelogios(avisarSemRelogio) {
   let texto = achados.length ? `⏰ *Relógio de ponto encontrado:*\n\n${achados.join('\n\n')}` : '';
   if (avisarSemRelogio === true && sem.length) {
     texto += (texto ? '\n\n' : '') + `⚠️ Não achei relógio (porta 9090, porta 80 e sem porta): ${sem.join(', ')}`;
+  }
+  if (avisarSemRelogio === true && adiadas.length) {
+    texto += (texto ? '\n\n' : '') + `⏳ Não deu tempo de testar agora (fica para as 10h/16h): ${adiadas.join(', ')}`;
   }
   if (texto) avisarWhats_(texto);
 }

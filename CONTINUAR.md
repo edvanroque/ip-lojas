@@ -174,5 +174,7 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   TESTADO em 08/12 16:07 no notebook (só o enviador, loja "TESTE WINDOWS", apagada depois): linha criada, aviso "Loja
   nova" e o acionador testarRelogioLojaNova rodou sozinho 1 min depois (caminho do doPost da v11 conferido). O INSTALADOR
   (tarefa agendada, janela de administrador) ainda NÃO foi rodado num PC. ATENÇÃO: IP que não responde demora ~50 s por
-  porta (154 s no teste); com 2+ lojas assim sem link o teste pode passar dos 6 min do Google (falta pôr limite de tempo).
+  porta (154 s no teste). LIMITE DE TEMPO (v12, 08/12/2026): `LIMITE_TESTE_MS` = 3 min; passou disso não começa outra
+  loja (ficam para as 10h/16h e o aviso da loja nova diz "⏳ Não deu tempo de testar"); as lojas são testadas de BAIXO
+  para CIMA (a nova primeiro). Rodado no editor (Tauste, 1 s); o corte por tempo em si não foi provocado num teste.
   Os .ps1 precisam de UTF-8 COM BOM (acentos no PowerShell 5.1). Sem atualização automática: versão nova = instalar de novo.
