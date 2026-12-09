@@ -181,10 +181,15 @@ function atualizarRelogio_(sh, cabecalho, linha, ip) {
 //   WHATS_AVISO        = número que recebe (o Particular), só números com 55 e DDD
 // Sem as duas, não avisa. Falha no aviso não atrapalha o envio do IP.
 function avisarWhats_(texto) {
+  return enviarWhats_(PropertiesService.getScriptProperties().getProperty('WHATS_AVISO'), texto);
+}
+
+// Envia para um número (55 + DDD + número) ou um grupo (ID 120363…), pela conexão GrupoSTI.
+function enviarWhats_(destino, texto) {
   const p = PropertiesService.getScriptProperties();
   const token = p.getProperty('ZAP_TOKEN_GRUPOSTI');
-  const numero = String(p.getProperty('WHATS_AVISO') || '').replace(/\D/g, '');
-  if (!token || !numero) { registrarAviso_('não enviou: falta ZAP_TOKEN_GRUPOSTI ou WHATS_AVISO', texto); return false; }
+  const numero = String(destino || '').replace(/\D/g, '');
+  if (!token || !numero) { registrarAviso_('não enviou: falta ZAP_TOKEN_GRUPOSTI ou o destino', texto); return false; }
   let res = '';
   for (let t = 1; t <= 2; t++) {  // 2 tentativas
     try {
@@ -293,6 +298,32 @@ function agendarTesteRelogio_() {
 function testarRelogioLojaNova() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'testarRelogioLojaNova').forEach(t => ScriptApp.deleteTrigger(t));
   preencherRelogios(true);
+}
+
+// Mensagem diária para a CLIENTE: UMA mensagem com o link do relógio de todas as lojas que têm link
+// (só nome da loja e link; sem telefone, IP ou lojas sem envio, que continuam indo só para o WHATS_AVISO).
+// Destino na propriedade WHATS_CLIENTE (número com 55 + DDD, ou ID do grupo 120363…).
+function mensagemRelogios_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(ABA_LOJAS);
+  if (!sh) return '';
+  const dados = sh.getDataRange().getValues();
+  const col = dados[0].findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
+  if (col < 0) return '';
+  const linhas = [];
+  for (let i = 1; i < dados.length; i++) {
+    const loja = String(dados[i][1] || '').trim();
+    const link = String(dados[i][col] || '').trim();
+    if (!loja || !link) continue;
+    linhas.push(`🏪 *${loja}*\n${/^https?:\/\//i.test(link) ? link : 'https://' + link}`);
+  }
+  if (!linhas.length) return '';
+  const hoje = Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy');
+  return `⏰ *Relógios de ponto — ${hoje}*\n\n${linhas.join('\n\n')}`;
+}
+
+function enviarRelogiosCliente() {
+  const texto = mensagemRelogios_();
+  if (texto) enviarWhats_(PropertiesService.getScriptProperties().getProperty('WHATS_CLIENTE'), texto);
 }
 
 // Resumo no WhatsApp (acionadores das 10h e 16h, criados por criarAcionadores): diz se alguma loja mudou de IP hoje
