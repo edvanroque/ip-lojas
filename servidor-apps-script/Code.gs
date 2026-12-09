@@ -321,16 +321,26 @@ function mensagemRelogios_() {
   return `${saudacaoCliente_()}\n\n⏰ *Relógios de ponto — ${hoje}*\n\n${linhas.join('\n\n')}`;
 }
 
-// Cumprimento da mensagem da cliente (texto do usuário em 09/12/2026). Nome na propriedade NOME_CLIENTE.
+// Cumprimento da mensagem da cliente: 7 versões em rodízio (uma por dia; dois dias seguidos nunca repetem).
+// A 1ª é o texto do usuário (09/12/2026). {oi} = "Bom dia, <NOME_CLIENTE>". Nunca prometer nada nem inventar dado.
+const CUMPRIMENTOS_CLIENTE = [
+  ["{oi}! Tudo bem? 😊","Espero que esteja tudo ótimo por aí!","Estou passando para compartilhar os links dos relógios de ponto referentes ao dia de hoje.","Qualquer dúvida ou necessidade, fico à disposição. É só chamar! 📲","Conte sempre conosco! 🤝"],
+  ["{oi}! Como vai? 😊","Desejo um ótimo dia por aí!","Seguem abaixo os links dos relógios de ponto de hoje.","Se precisar de algo, é só me chamar! 📲","Um abraço! 🤝"],
+  ["{oi}! Tudo certo por aí? 😄","Passando rapidinho para enviar os links dos relógios de ponto de hoje.","Qualquer coisa, estou à disposição! 📲","Bom trabalho! 💪"],
+  ["{oi}! 😊","Espero que seu dia esteja sendo tranquilo!","Aqui estão os links atualizados dos relógios de ponto.","Precisando, é só falar comigo! 📲","Conte com a gente! 🤝"],
+  ["{oi}! Tudo bem com você? 🌟","Como combinado, seguem os links dos relógios de ponto de hoje.","Se surgir qualquer dúvida, estou por aqui! 📲","Ótimo trabalho! 😊"],
+  ["{oi}! Como estão as coisas por aí? 😊","Já deixei prontinhos os links dos relógios de ponto de hoje, logo abaixo.","Qualquer necessidade, me avise! 📲","Abraços e bom trabalho! 🤝"],
+  ["{oi}! 😊","Aqui estão, como todo dia, os links atualizados dos relógios de ponto.","Estou à disposição para o que precisar! 📲","Conte sempre comigo! 🤝"]
+];
+
 function saudacaoCliente_() {
-  const h = Number(Utilities.formatDate(new Date(), FUSO, 'H'));
+  const agora = new Date();
+  const h = Number(Utilities.formatDate(agora, FUSO, 'H'));
   const oi = h < 12 ? '☀️ Bom dia' : h < 18 ? '🌤️ Boa tarde' : '🌙 Boa noite';
   const nome = String(PropertiesService.getScriptProperties().getProperty('NOME_CLIENTE') || '').trim();
-  return `${oi}${nome ? ', ' + nome : ''}! Tudo bem? 😊\n\n` +
-    'Espero que esteja tudo ótimo por aí!\n\n' +
-    'Estou passando para compartilhar os links dos relógios de ponto referentes ao dia de hoje.\n\n' +
-    'Qualquer dúvida ou necessidade, fico à disposição. É só chamar! 📲\n\n' +
-    'Conte sempre conosco! 🤝';
+  const dia = Math.floor((agora.getTime() - 3 * 3600000) / 86400000);  // dia de Brasília
+  const v = CUMPRIMENTOS_CLIENTE[dia % CUMPRIMENTOS_CLIENTE.length];
+  return v.join(String.fromCharCode(10).repeat(2)).replace('{oi}', oi + (nome ? ', ' + nome : ''));
 }
 
 function enviarRelogiosCliente() {
