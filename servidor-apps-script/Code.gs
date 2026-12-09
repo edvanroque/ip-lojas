@@ -321,25 +321,16 @@ function mensagemRelogios_() {
   return `${saudacaoCliente_()}\n\n⏰ *Relógios de ponto — ${hoje}*\n\n${linhas.join('\n\n')}`;
 }
 
-// Frases do cumprimento (uma por dia, em rodízio). Nada de promessa nem dado inventado.
-const FRASES_CLIENTE = [
-  'Que seu dia seja leve e produtivo! 💪',
-  'Desejo um ótimo dia de trabalho! 🌟',
-  'Que hoje seja um dia cheio de conquistas! 🚀',
-  'Conte com a gente para o que precisar! 🤝',
-  'Tudo pronto para mais um dia de trabalho! ✨',
-  'Bom trabalho e um excelente dia! 😊',
-  'Qualquer coisa, é só chamar! 📲'
-];
-
-// "☀️ Bom dia, Maria!" + frase do dia. Nome na propriedade NOME_CLIENTE (sem ela, só o cumprimento).
+// Cumprimento da mensagem da cliente (texto do usuário em 09/12/2026). Nome na propriedade NOME_CLIENTE.
 function saudacaoCliente_() {
-  const agora = new Date();
-  const h = Number(Utilities.formatDate(agora, FUSO, 'H'));
+  const h = Number(Utilities.formatDate(new Date(), FUSO, 'H'));
   const oi = h < 12 ? '☀️ Bom dia' : h < 18 ? '🌤️ Boa tarde' : '🌙 Boa noite';
   const nome = String(PropertiesService.getScriptProperties().getProperty('NOME_CLIENTE') || '').trim();
-  const dia = Math.floor(agora.getTime() / 86400000);
-  return `${oi}${nome ? ', *' + nome + '*' : ''}!\n${FRASES_CLIENTE[dia % FRASES_CLIENTE.length]}\nSeguem os links dos relógios de ponto de hoje:`;
+  return `${oi}${nome ? ', ' + nome : ''}! Tudo bem? 😊\n\n` +
+    'Espero que esteja tudo ótimo por aí!\n\n' +
+    'Estou passando para compartilhar os links dos relógios de ponto referentes ao dia de hoje.\n\n' +
+    'Qualquer dúvida ou necessidade, fico à disposição. É só chamar! 📲\n\n' +
+    'Conte sempre conosco! 🤝';
 }
 
 function enviarRelogiosCliente() {
