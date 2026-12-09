@@ -101,7 +101,7 @@ function doPost(e) {
       lock.releaseLock();
     }
     // Loja nova: avisa e testa o relógio de ponto (porta 9090, porta 80, sem porta) daqui a ~1 min.
-    if (nova) aviso = `🆕 *Loja nova no IP Lojas*\n🏪 ${loja}\n📞 ${cliente}\n🌐 IP: ${ip}\n\n⏰ Vou testar o relógio de ponto (porta 9090, porta 80 e sem porta) e aviso o resultado.`;
+    if (nova) aviso = `🆕 *Loja nova no IP Lojas*\n🏪 ${loja}\n📞 ${cliente}\n🌐 IP: ${ip}`;
     if (nova || testar) agendarTesteRelogio_();
     if (aviso) avisarWhats_(aviso);  // fora da trava: o aviso pode demorar e não segura os outros envios
     return json_({ ok: true, ip: ip, turno: turno, mudou: mudou });
@@ -228,7 +228,7 @@ function testarAviso() {
 // -> procura o relógio Control iD no IP da loja, SEMPRE nesta ordem: porta 9090 (https), porta 80 (http) e
 // sem porta (https, 443). Achou -> preenche o link e avisa no WhatsApp. Loja sem relógio fica vazia (e é
 // testada de novo no próximo horário, caso o IP mude ou o relógio seja ligado).
-// avisarSemRelogio === true (teste da loja nova): o aviso diz também em quais lojas não achou nada.
+// Loja em que não achou nada: SEM aviso no WhatsApp (pedido do usuário em 08/12/2026), só no registro da execução.
 const TENTATIVAS_RELOGIO = [
   { nome: 'porta 9090', pre: 'https://', porta: ':9090' },
   { nome: 'porta 80', pre: 'http://', porta: '' },
@@ -259,12 +259,7 @@ function preencherRelogios(avisarSemRelogio) {
     achados.push(`🏪 ${dados[i][1]} (${t.nome})\n${url}`);
   }
   let texto = achados.length ? `⏰ *Relógio de ponto encontrado:*\n\n${achados.join('\n\n')}` : '';
-  if (avisarSemRelogio === true && sem.length) {
-    texto += (texto ? '\n\n' : '') + `⚠️ Não achei relógio (porta 9090, porta 80 e sem porta): ${sem.join(', ')}`;
-  }
-  if (avisarSemRelogio === true && adiadas.length) {
-    texto += (texto ? '\n\n' : '') + `⏳ Não deu tempo de testar agora (fica para as 10h/16h): ${adiadas.join(', ')}`;
-  }
+  if (sem.length || adiadas.length) console.log('Sem relógio: ' + sem.join(', ') + ' | Não testadas: ' + adiadas.join(', '));
   if (texto) avisarWhats_(texto);
 }
 
