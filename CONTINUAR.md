@@ -189,3 +189,8 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   `NOME_CLIENTE` (fora do Git). Acionador todo dia ~9h30 (`ligarEnvioCliente`; parar com `desligarEnvioCliente`).
   Cumprimento: 7 versões em `CUMPRIMENTOS_CLIENTE`, uma por dia em rodízio (a 1ª é o texto do usuário). 1º envio real em
   09/12 16:47 (a cliente recebeu). Filtro ligado nas abas Lojas e Historico.
+- LOJA NOVA (v14, 09/12/2026, pedido do usuário): o doPost guarda a loja nova em `LOJAS_NOVAS` (propriedade do script) e o
+  teste do relógio (~1 min depois) decide: relógio respondeu -> link na planilha, aviso a você E mensagem à cliente
+  ("Chegou uma loja nova! Segue o link do relógio de ponto, já testado e funcionando", `avisarClienteLojaNova_`); não
+  respondeu -> "⚠️ Loja nova sem acesso ao relógio" SÓ para o WHATS_AVISO (a cliente não recebe nada). Testado com a
+  Oboticario Galo Branco (sem acesso nas 3 portas): só o aviso a você saiu.

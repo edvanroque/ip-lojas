@@ -102,6 +102,7 @@ function doPost(e) {
     }
     // Loja nova: avisa e testa o relógio de ponto (porta 9090, porta 80, sem porta) daqui a ~1 min.
     if (nova) aviso = `🆕 *Loja nova no IP Lojas*\n🏪 ${loja}\n📞 ${cliente}\n🌐 IP: ${ip}`;
+    if (nova) marcarLojaNova_(loja);
     if (nova || testar) agendarTesteRelogio_();
     if (aviso) avisarWhats_(aviso);  // fora da trava: o aviso pode demorar e não segura os outros envios
     return json_({ ok: true, ip: ip, turno: turno, mudou: mudou });
@@ -250,22 +251,58 @@ function preencherRelogios(avisarSemRelogio) {
   const col = dados[0].findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
   if (col < 0) return;
   const achados = [], sem = [], adiadas = [], inicio = Date.now();
+  // Teste da loja nova: a cliente recebe o link só se o relógio respondeu; se não respondeu, só o WHATS_AVISO sabe.
+  const novas = avisarSemRelogio === true ? JSON.parse(PropertiesService.getScriptProperties().getProperty('LOJAS_NOVAS') || '[]') : [];
+  const novasOk = [], novasSem = [];
   for (let i = dados.length - 1; i >= 1; i--) {  // de baixo para cima: a loja nova é testada primeiro
     if (String(dados[i][col] || '').trim()) continue;
     const ip = String(dados[i][C_TARDE] || dados[i][C_MANHA] || '').trim();
     if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) continue;
     if (Date.now() - inicio > LIMITE_TESTE_MS) { adiadas.push(dados[i][1]); continue; }
     const t = TENTATIVAS_RELOGIO.find(x => ehRelogio_(ip, x));
-    if (!t) { sem.push(dados[i][1]); continue; }
+    if (!t) {
+      sem.push(dados[i][1]);
+      if (novas.includes(dados[i][1])) novasSem.push(`🏪 ${dados[i][1]}\n🌐 IP: ${ip}`);
+      continue;
+    }
     // Porta 80 precisa do http:// escrito; nos outros o texto fica sem o https:// (como os links antigos).
     const url = t.pre + ip + t.porta + '/#page=login';
     const texto = t.pre === 'http://' ? url : ip + t.porta + '/#page=login';
     sh.getRange(i + 1, col + 1).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texto).setLinkUrl(url).build());
     achados.push(`🏪 ${dados[i][1]} (${t.nome})\n${url}`);
+    if (novas.includes(dados[i][1])) novasOk.push(`🏪 *${dados[i][1]}*\n${url}`);
   }
   let texto = achados.length ? `⏰ *Relógio de ponto encontrado:*\n\n${achados.join('\n\n')}` : '';
   if (sem.length || adiadas.length) console.log('Sem relógio: ' + sem.join(', ') + ' | Não testadas: ' + adiadas.join(', '));
   if (texto) avisarWhats_(texto);
+  if (avisarSemRelogio === true) {
+    const p = PropertiesService.getScriptProperties();
+    const resto = novas.filter(l => adiadas.includes(l));  // não deu tempo: fica para o próximo teste de loja nova
+    if (resto.length) p.setProperty('LOJAS_NOVAS', JSON.stringify(resto)); else p.deleteProperty('LOJAS_NOVAS');
+    if (novasSem.length) avisarWhats_(`⚠️ *Loja nova sem acesso ao relógio*\n\n${novasSem.join('\n\n')}\n\nTestei porta 9090, porta 80 e sem porta e não respondeu. A cliente NÃO foi avisada.`);
+    if (novasOk.length) avisarClienteLojaNova_(novasOk);
+  }
+}
+
+// Guarda a loja nova para o teste do relógio (o aviso à cliente e o de "sem acesso" valem só para elas).
+function marcarLojaNova_(loja) {
+  const p = PropertiesService.getScriptProperties();
+  const lista = JSON.parse(p.getProperty('LOJAS_NOVAS') || '[]');
+  if (!lista.includes(loja)) lista.push(loja);
+  p.setProperty('LOJAS_NOVAS', JSON.stringify(lista));
+}
+
+// Loja nova com o relógio respondendo: manda o link para a cliente (WHATS_CLIENTE).
+function avisarClienteLojaNova_(lojas) {
+  const p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('WHATS_CLIENTE')) return;
+  const h = Number(Utilities.formatDate(new Date(), FUSO, 'H'));
+  const oi = h < 12 ? '☀️ Bom dia' : h < 18 ? '🌤️ Boa tarde' : '🌙 Boa noite';
+  const nome = String(p.getProperty('NOME_CLIENTE') || '').trim();
+  const frase = lojas.length === 1
+    ? 'Chegou uma loja nova! Segue o link do relógio de ponto, já testado e funcionando:'
+    : 'Chegaram lojas novas! Seguem os links dos relógios de ponto, já testados e funcionando:';
+  enviarWhats_(p.getProperty('WHATS_CLIENTE'), `${oi}${nome ? ', ' + nome : ''}! 😊\n\n${frase}\n\n${lojas.join('\n\n')}\n\nQualquer dúvida, é só chamar! 📲`);
 }
 
 // Testa um endereço do relógio (t = item de TENTATIVAS_RELOGIO). O relógio usa certificado próprio
