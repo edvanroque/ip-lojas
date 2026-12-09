@@ -318,12 +318,44 @@ function mensagemRelogios_() {
   }
   if (!linhas.length) return '';
   const hoje = Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy');
-  return `⏰ *Relógios de ponto — ${hoje}*\n\n${linhas.join('\n\n')}`;
+  return `${saudacaoCliente_()}\n\n⏰ *Relógios de ponto — ${hoje}*\n\n${linhas.join('\n\n')}`;
+}
+
+// Frases do cumprimento (uma por dia, em rodízio). Nada de promessa nem dado inventado.
+const FRASES_CLIENTE = [
+  'Que seu dia seja leve e produtivo! 💪',
+  'Desejo um ótimo dia de trabalho! 🌟',
+  'Que hoje seja um dia cheio de conquistas! 🚀',
+  'Conte com a gente para o que precisar! 🤝',
+  'Tudo pronto para mais um dia de trabalho! ✨',
+  'Bom trabalho e um excelente dia! 😊',
+  'Qualquer coisa, é só chamar! 📲'
+];
+
+// "☀️ Bom dia, Maria!" + frase do dia. Nome na propriedade NOME_CLIENTE (sem ela, só o cumprimento).
+function saudacaoCliente_() {
+  const agora = new Date();
+  const h = Number(Utilities.formatDate(agora, FUSO, 'H'));
+  const oi = h < 12 ? '☀️ Bom dia' : h < 18 ? '🌤️ Boa tarde' : '🌙 Boa noite';
+  const nome = String(PropertiesService.getScriptProperties().getProperty('NOME_CLIENTE') || '').trim();
+  const dia = Math.floor(agora.getTime() / 86400000);
+  return `${oi}${nome ? ', *' + nome + '*' : ''}!\n${FRASES_CLIENTE[dia % FRASES_CLIENTE.length]}\nSeguem os links dos relógios de ponto de hoje:`;
 }
 
 function enviarRelogiosCliente() {
   const texto = mensagemRelogios_();
   if (texto) enviarWhats_(PropertiesService.getScriptProperties().getProperty('WHATS_CLIENTE'), texto);
+}
+
+// Rode no editor uma vez: envio para a cliente todo dia por volta das 9h30 (o Google escolhe o minuto entre 9h15 e 9h45).
+function ligarEnvioCliente() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'enviarRelogiosCliente').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('enviarRelogiosCliente').timeBased().atHour(9).nearMinute(30).everyDays(1).inTimezone(FUSO).create();
+}
+
+// Rode no editor para parar o envio diário para a cliente.
+function desligarEnvioCliente() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'enviarRelogiosCliente').forEach(t => ScriptApp.deleteTrigger(t));
 }
 
 // Resumo no WhatsApp (acionadores das 10h e 16h, criados por criarAcionadores): diz se alguma loja mudou de IP hoje
