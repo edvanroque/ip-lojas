@@ -183,3 +183,9 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   INSTALADOR TESTADO de verdade em 08/12 16:21 (PC "MONITORAMENTO", loja "Sala de Monitoramento", cabo): linha criada e o
   relógio achado sozinho na porta 9090. Falta ver a tarefa agendada disparar (09/12 às 9h).
   Os .ps1 precisam de UTF-8 COM BOM (acentos no PowerShell 5.1). Sem atualização automática: versão nova = instalar de novo.
+
+- MENSAGEM DIÁRIA PARA A CLIENTE (09/12/2026): `enviarRelogiosCliente` manda UMA mensagem com o link do relógio de todas as
+  lojas que têm link (só nome + link), pela conexão GrupoSTI. Destino e nome nas Propriedades do script `WHATS_CLIENTE` e
+  `NOME_CLIENTE` (fora do Git). Acionador todo dia ~9h30 (`ligarEnvioCliente`; parar com `desligarEnvioCliente`).
+  Cumprimento: 7 versões em `CUMPRIMENTOS_CLIENTE`, uma por dia em rodízio (a 1ª é o texto do usuário). 1º envio real em
+  09/12 16:47 (a cliente recebeu). Filtro ligado nas abas Lojas e Historico.
