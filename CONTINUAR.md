@@ -177,4 +177,9 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   porta (154 s no teste). LIMITE DE TEMPO (v12, 08/12/2026): `LIMITE_TESTE_MS` = 3 min; passou disso não começa outra
   loja (ficam para as 10h/16h e o aviso da loja nova diz "⏳ Não deu tempo de testar"); as lojas são testadas de BAIXO
   para CIMA (a nova primeiro). Rodado no editor (Tauste, 1 s); o corte por tempo em si não foi provocado num teste.
+  MENOS AVISOS (v13, 08/12/2026, usuário: "não preciso dessas informações"): saíram a linha "⏰ Vou testar o relógio…" do
+  aviso de loja nova e os avisos "⚠️ Não achei relógio"/"⏳ Não deu tempo" (ficam só no registro da execução). Continuam:
+  "🆕 Loja nova" (nome, telefone, IP), "⏰ Relógio de ponto encontrado", "🔄 IP da loja mudou" e o resumo das 10h/16h.
+  INSTALADOR TESTADO de verdade em 08/12 16:21 (PC "MONITORAMENTO", loja "Sala de Monitoramento", cabo): linha criada e o
+  relógio achado sozinho na porta 9090. Falta ver a tarefa agendada disparar (09/12 às 9h).
   Os .ps1 precisam de UTF-8 COM BOM (acentos no PowerShell 5.1). Sem atualização automática: versão nova = instalar de novo.
