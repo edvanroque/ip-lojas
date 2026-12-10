@@ -100,7 +100,7 @@ function doPost(e) {
     } finally {
       lock.releaseLock();
     }
-    // Loja nova: avisa e testa o relógio de ponto (porta 9090, porta 80, sem porta) daqui a ~1 min.
+    // Loja nova: avisa e testa o relógio de ponto (portas de TENTATIVAS_RELOGIO) daqui a ~1 min.
     if (nova) aviso = `🆕 *Loja nova no IP Lojas*\n🏪 ${loja}\n📞 ${cliente}\n🌐 IP: ${ip}`;
     if (nova) marcarLojaNova_(loja);
     if (nova || testar) agendarTesteRelogio_();
@@ -231,20 +231,24 @@ function testarAviso() {
 
 // Roda todo dia (acionadores das 10h e 16h, criados por criarAcionadores) e ~1 min depois que chega uma loja
 // nova (ou que muda o IP de uma loja sem link; ver agendarTesteRelogio_): loja SEM link no Relógio de Ponto
-// -> procura o relógio Control iD no IP da loja, SEMPRE nesta ordem: porta 9090 (https), porta 80 (http) e
-// sem porta (https, 443). Achou -> preenche o link e avisa no WhatsApp. Loja sem relógio fica vazia (e é
+// -> procura o relógio Control iD no IP da loja, SEMPRE nesta ordem: porta 9090 (https), porta 8090 (http e
+// depois https; algumas lojas usam, 10/12/2026), porta 80 (http) e sem porta (https, 443).
+// Achou -> preenche o link e avisa no WhatsApp. Loja sem relógio fica vazia (e é
 // testada de novo no próximo horário, caso o IP mude ou o relógio seja ligado).
 // Loja em que não achou nada: SEM aviso no WhatsApp (pedido do usuário em 08/12/2026), só no registro da execução.
 const TENTATIVAS_RELOGIO = [
   { nome: 'porta 9090', pre: 'https://', porta: ':9090' },
+  { nome: 'porta 8090', pre: 'http://', porta: ':8090' },
+  { nome: 'porta 8090 (https)', pre: 'https://', porta: ':8090' },
   { nome: 'porta 80', pre: 'http://', porta: '' },
   { nome: 'sem porta', pre: 'https://', porta: '' }
 ];
-// IP que não responde nada demora ~50 s por porta (150 s por loja) e o Google corta a execução aos 6 min:
-// depois de 3 min não começa loja nova (as que faltaram ficam para o próximo horário).
-const LIMITE_TESTE_MS = 3 * 60 * 1000;
+// IP que não responde nada demora ~50 s por porta (~250 s por loja com 5 tentativas) e o Google corta a
+// execução aos 6 min: depois de 100 s não começa loja nova (as que faltaram ficam para o próximo horário).
+const LIMITE_TESTE_MS = 100 * 1000;
 
-function preencherRelogios(avisarSemRelogio) {
+function preencherRelogios(avisarSemRelogio, tentativas) {
+  tentativas = tentativas || TENTATIVAS_RELOGIO;
   const sh = SpreadsheetApp.getActive().getSheetByName(ABA_LOJAS);
   if (!sh) return;
   const dados = sh.getDataRange().getValues();
@@ -259,7 +263,7 @@ function preencherRelogios(avisarSemRelogio) {
     const ip = String(dados[i][C_TARDE] || dados[i][C_MANHA] || '').trim();
     if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) continue;
     if (Date.now() - inicio > LIMITE_TESTE_MS) { adiadas.push(dados[i][1]); continue; }
-    const t = TENTATIVAS_RELOGIO.find(x => ehRelogio_(ip, x));
+    const t = tentativas.find(x => ehRelogio_(ip, x));
     if (!t) {
       sem.push(dados[i][1]);
       if (novas.includes(dados[i][1])) novasSem.push(`🏪 ${dados[i][1]}\n🌐 IP: ${ip}`);
@@ -279,7 +283,7 @@ function preencherRelogios(avisarSemRelogio) {
     const p = PropertiesService.getScriptProperties();
     const resto = novas.filter(l => adiadas.includes(l));  // não deu tempo: fica para o próximo teste de loja nova
     if (resto.length) p.setProperty('LOJAS_NOVAS', JSON.stringify(resto)); else p.deleteProperty('LOJAS_NOVAS');
-    if (novasSem.length) avisarWhats_(`⚠️ *Loja nova sem acesso ao relógio*\n\n${novasSem.join('\n\n')}\n\nTestei porta 9090, porta 80 e sem porta e não respondeu. A cliente NÃO foi avisada.`);
+    if (novasSem.length) avisarWhats_(`⚠️ *Loja nova sem acesso ao relógio*\n\n${novasSem.join('\n\n')}\n\nTestei ${TENTATIVAS_RELOGIO.map(x => x.nome).join(', ')} e não respondeu. A cliente NÃO foi avisada.`);
     if (novasOk.length) avisarClienteLojaNova_(novasOk);
   }
 }

@@ -194,3 +194,7 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   ("Chegou uma loja nova! Segue o link do relógio de ponto, já testado e funcionando", `avisarClienteLojaNova_`); não
   respondeu -> "⚠️ Loja nova sem acesso ao relógio" SÓ para o WHATS_AVISO (a cliente não recebe nada). Testado com a
   Oboticario Galo Branco (sem acesso nas 3 portas): só o aviso a você saiu.
+- PORTA 8090 (v15, 10/12/2026, pedido do usuário: algumas lojas usam): o teste do relógio agora tenta porta 9090 (https),
+  8090 (http), 8090 (https), 80 (http) e sem porta (https). Limite do teste caiu para 100 s (5 tentativas por loja).
+  `preencherRelogios(aviso, tentativas)` aceita uma lista de tentativas (para testar só uma porta). Teste em 10/12: a
+  loja que estava sem link desde 09/12 respondeu na 8090 (https); a Tauste continua sem acesso.
