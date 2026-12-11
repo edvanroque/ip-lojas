@@ -42,7 +42,7 @@ function doPost(e) {
     // da tarde que ficou preso (celular desligado/sem internet) sai na manhã seguinte e caía na coluna errada.
     const turno = Number(Utilities.formatDate(agora, FUSO, 'H')) < 12 ? 'manha' : 'tarde';
 
-    let mudou = false, aviso = '', nova = false, testar = false;
+    let mudou = false, aviso = '', nova = false, testar = false, mudouLink = null;
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
@@ -88,6 +88,7 @@ function doPost(e) {
       if (linha !== -1) {
         const link = atualizarRelogio_(sh, dados[0], linha, ip);
         if (mudou && !link) testar = true;  // IP novo numa loja sem link: testa o relógio de novo
+        if ((mudou && !link) || (link && link.trocou)) mudouLink = [dados[linha - 1][0], dados[linha - 1][1]];
         if (mudou || (link && link.trocou)) {
           aviso = `🔄 *IP da loja mudou*\n🏪 ${dados[linha - 1][1]}\n📞 ${cliente}\n🌐 IP novo: ${ip} (antes ${mudou ? ultimo : link.antes})\n\n` +
             (link ? `⏰ *Relógio de ponto:*\n${link.url}` : '⏰ Loja sem link de relógio na planilha');
@@ -103,7 +104,8 @@ function doPost(e) {
     // Loja nova: avisa e testa o relógio de ponto (portas de TENTATIVAS_RELOGIO) daqui a ~1 min.
     if (nova) aviso = `🆕 *Loja nova no IP Lojas*\n🏪 ${loja}\n📞 ${cliente}\n🌐 IP: ${ip}`;
     if (nova) marcarLojaNova_(loja);
-    if (nova || testar) agendarTesteRelogio_();
+    if (mudouLink) marcarLojaMudou_(mudouLink[0], mudouLink[1]);
+    if (nova || testar || mudouLink) agendarTesteRelogio_();
     if (aviso) avisarWhats_(aviso);  // fora da trava: o aviso pode demorar e não segura os outros envios
     return json_({ ok: true, ip: ip, turno: turno, mudou: mudou });
   } catch (err) {
@@ -335,10 +337,92 @@ function agendarTesteRelogio_() {
   }
 }
 
-// Chamada pelo acionador de uma vez só (apaga o próprio acionador e testa as lojas sem link).
+// IP novo: guarda a loja para o teste do link novo. cliente = true: a mensagem diária de hoje já saiu, então a
+// cliente precisa receber o link novo à parte (antes disso a própria mensagem diária já leva o link trocado).
+function marcarLojaMudou_(telefone, loja) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const agora = new Date();
+    const jaSaiu = p.getProperty('CLIENTE_ENVIO_DIA') === Utilities.formatDate(agora, FUSO, 'dd/MM/yyyy') ||
+      Number(Utilities.formatDate(agora, FUSO, 'H')) >= 10;
+    const lista = JSON.parse(p.getProperty('LOJAS_MUDARAM') || '[]').filter(x => !(x.telefone === String(telefone) && x.loja === String(loja)));
+    lista.push({ telefone: String(telefone), loja: String(loja), cliente: jaSaiu });
+    p.setProperty('LOJAS_MUDARAM', JSON.stringify(lista));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function pegarLojasMudaram_() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const lista = JSON.parse(p.getProperty('LOJAS_MUDARAM') || '[]');
+    p.deleteProperty('LOJAS_MUDARAM');
+    return lista;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// O link do relógio responde? (mesma conferência de ehRelogio_, com o endereço que está na planilha)
+function linkResponde_(url) {
+  const m = String(url).match(/^(https?:\/\/)([^\/:]+)(:\d+)?/i);
+  return !!m && ehRelogio_(m[2], { pre: m[1].toLowerCase(), porta: m[3] || '' });
+}
+
+// Lojas que mudaram de IP: testa o link novo. Responde -> cliente recebe só os links que mudaram; não responde
+// (2 tentativas) -> só o WHATS_AVISO sabe. Loja sem link na planilha: nada. simular = true: só devolve os textos.
+function testarLojasMudaram_(lista, simular) {
+  if (!lista.length) return;
+  const sh = SpreadsheetApp.getActive().getSheetByName(ABA_LOJAS);
+  if (!sh) return;
+  const dados = sh.getDataRange().getValues();
+  const col = dados[0].findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
+  if (col < 0) return;
+  const bons = [], ruins = [];
+  lista.forEach(x => {
+    const r = dados.slice(1).find(l => norm_(l[0]) === norm_(x.telefone) && norm_(l[1]) === norm_(x.loja));
+    const link = r ? String(r[col] || '').trim() : '';
+    if (!link) return;
+    const url = /^https?:\/\//i.test(link) ? link : 'https://' + link;
+    let ok = linkResponde_(url);
+    if (!ok) { Utilities.sleep(15000); ok = linkResponde_(url); }  // o relógio pode demorar a voltar depois da queda
+    if (!ok) ruins.push(`🏪 ${x.loja}\n⏰ ${url}`);
+    else if (x.cliente) bons.push(`🏪 *${x.loja}*\n${url}`);
+  });
+  const p = PropertiesService.getScriptProperties();
+  const h = Number(Utilities.formatDate(new Date(), FUSO, 'H'));
+  const oi = h < 12 ? '☀️ Bom dia' : h < 18 ? '🌤️ Boa tarde' : '🌙 Boa noite';
+  const nome = String(p.getProperty('NOME_CLIENTE') || '').trim();
+  const frase = bons.length === 1
+    ? 'O link do relógio de ponto desta loja mudou. Segue o novo, já testado e funcionando:'
+    : 'Os links dos relógios de ponto destas lojas mudaram. Seguem os novos, já testados e funcionando:';
+  const textoCliente = bons.length ? `${oi}${nome ? ', ' + nome : ''}! 😊\n\n${frase}\n\n${bons.join('\n\n')}\n\nQualquer dúvida, é só chamar! 📲` : '';
+  const textoDono = ruins.length ? `⚠️ *O IP mudou e o relógio não respondeu*\n\n${ruins.join('\n\n')}\n\nA cliente NÃO foi avisada.` : '';
+  if (simular) return { textoCliente, textoDono };
+  if (textoCliente && p.getProperty('WHATS_CLIENTE')) enviarWhats_(p.getProperty('WHATS_CLIENTE'), textoCliente);
+  if (textoDono) avisarWhats_(textoDono);
+}
+
+// Chamada pelo acionador de uma vez só (apaga o próprio acionador e testa as lojas que mudaram de IP e as sem link).
 function testarRelogioLojaNova() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'testarRelogioLojaNova').forEach(t => ScriptApp.deleteTrigger(t));
+  const mudaram = pegarLojasMudaram_();
+  // Com link: testa antes (preencherRelogios pode demorar minutos). Sem link: depois, se preencherRelogios achar um.
+  const comLink = mudaram.filter(x => temLinkRelogio_(x));
+  testarLojasMudaram_(comLink);
   preencherRelogios(true);
+  testarLojasMudaram_(mudaram.filter(x => !comLink.includes(x)));
+}
+
+function temLinkRelogio_(x) {
+  const dados = SpreadsheetApp.getActive().getSheetByName(ABA_LOJAS).getDataRange().getValues();
+  const col = dados[0].findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
+  return col >= 0 && dados.slice(1).some(l => norm_(l[0]) === norm_(x.telefone) && norm_(l[1]) === norm_(x.loja) && String(l[col] || '').trim() !== '');
 }
 
 // Mensagem diária para a CLIENTE: UMA mensagem com o link do relógio de todas as lojas que têm link
@@ -385,8 +469,9 @@ function saudacaoCliente_() {
 }
 
 function enviarRelogiosCliente() {
+  const p = PropertiesService.getScriptProperties();
   const texto = mensagemRelogios_();
-  if (texto) enviarWhats_(PropertiesService.getScriptProperties().getProperty('WHATS_CLIENTE'), texto);
+  if (texto && enviarWhats_(p.getProperty('WHATS_CLIENTE'), texto)) p.setProperty('CLIENTE_ENVIO_DIA', Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy'));
 }
 
 // Rode no editor uma vez: envio para a cliente todo dia por volta das 9h30 (o Google escolhe o minuto entre 9h15 e 9h45).
