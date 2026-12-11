@@ -198,3 +198,7 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   8090 (http), 8090 (https), 80 (http) e sem porta (https). Limite do teste caiu para 100 s (5 tentativas por loja).
   `preencherRelogios(aviso, tentativas)` aceita uma lista de tentativas (para testar só uma porta). Teste em 10/12: a
   loja que estava sem link desde 09/12 respondeu na 8090 (https); a Tauste continua sem acesso.
+- TROCA DE IP -> CLIENTE (v16, 11/12/2026, pedido do usuário): quando o IP muda e o link é trocado, o doPost guarda a loja em
+  `LOJAS_MUDARAM` e, ~1 min depois, `testarLojasMudaram_` testa o link novo (2 tentativas): respondeu -> a cliente recebe só o
+  link dessa loja; não respondeu -> aviso só para o WHATS_AVISO. Se a troca foi antes da mensagem diária (9h30;
+  `CLIENTE_ENVIO_DIA`), a própria mensagem diária leva o link. Testado em simulação; a 1ª troca real ainda não aconteceu.
