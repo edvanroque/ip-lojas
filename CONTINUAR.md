@@ -202,3 +202,7 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   `LOJAS_MUDARAM` e, ~1 min depois, `testarLojasMudaram_` testa o link novo (2 tentativas): respondeu -> a cliente recebe só o
   link dessa loja; não respondeu -> aviso só para o WHATS_AVISO. Se a troca foi antes da mensagem diária (9h30;
   `CLIENTE_ENVIO_DIA`), a própria mensagem diária leva o link. Testado em simulação; a 1ª troca real ainda não aconteceu.
+- CLIENTE SÓ EM DIA ÚTIL (v17, 12/12/2026, pedido do usuário: ela trabalha de segunda a sexta): todo envio para a cliente passa por
+  `enviarCliente_`, que não manda nada em sábado, domingo e feriado (`ehDiaUtil_`: nacionais, Sexta-feira Santa e 9 de julho).
+  Carnaval, Corpus Christi, emendas e municipais ficam de fora: para incluir, propriedade `FERIADOS_EXTRA` ("24/12, 09/02/2027").
+  A mensagem diária do próximo dia útil leva todos os links, já com as mudanças. Os avisos do WHATS_AVISO saem todo dia.

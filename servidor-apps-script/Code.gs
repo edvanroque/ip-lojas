@@ -298,6 +298,35 @@ function marcarLojaNova_(loja) {
   p.setProperty('LOJAS_NOVAS', JSON.stringify(lista));
 }
 
+// Feriados (dia/mês): nacionais + 9 de julho (estado de SP). A Sexta-feira Santa é calculada em ehDiaUtil_.
+// Outros (municipais, emendas, Carnaval): propriedade FERIADOS_EXTRA, ex. "19/03, 24/12, 09/02/2027".
+const FERIADOS = ['01/01', '21/04', '01/05', '09/07', '07/09', '12/10', '02/11', '15/11', '20/11', '25/12'];
+
+// A cliente só trabalha de segunda a sexta: falso em sábado, domingo e feriado.
+function ehDiaUtil_(data) {
+  const [d, m, a] = Utilities.formatDate(data, FUSO, 'dd/MM/yyyy').split('/').map(Number);
+  const dia = new Date(Date.UTC(a, m - 1, d));
+  if (dia.getUTCDay() === 0 || dia.getUTCDay() === 6) return false;
+  const dois = n => String(n).padStart(2, '0');
+  const curto = dois(d) + '/' + dois(m);
+  const extra = String(PropertiesService.getScriptProperties().getProperty('FERIADOS_EXTRA') || '').split(/[,;\s]+/);
+  if (FERIADOS.includes(curto) || extra.includes(curto) || extra.includes(curto + '/' + a)) return false;
+  // Páscoa (Meeus, vale de 1900 a 2099); a Sexta-feira Santa é 2 dias antes
+  const x = (19 * (a % 19) + 24) % 30;
+  const y = (2 * (a % 4) + 4 * (a % 7) + 6 * x + 5) % 7;
+  let pascoa = 22 + x + y;  // contado a partir de 1º de março
+  if (pascoa === 57 || (pascoa === 56 && x === 28 && a % 19 > 10)) pascoa -= 7;
+  return dia.getTime() !== Date.UTC(a, 2, pascoa - 2);
+}
+
+// Todo envio para a cliente passa por aqui. Fora de dia útil não manda nada: a mensagem diária do próximo dia
+// útil leva os links de todas as lojas, já com o que mudou na folga.
+function enviarCliente_(texto) {
+  const destino = PropertiesService.getScriptProperties().getProperty('WHATS_CLIENTE');
+  if (!destino || !ehDiaUtil_(new Date())) return false;
+  return enviarWhats_(destino, texto);
+}
+
 // Loja nova com o relógio respondendo: manda o link para a cliente (WHATS_CLIENTE).
 function avisarClienteLojaNova_(lojas) {
   const p = PropertiesService.getScriptProperties();
@@ -308,7 +337,7 @@ function avisarClienteLojaNova_(lojas) {
   const frase = lojas.length === 1
     ? 'Chegou uma loja nova! Segue o link do relógio de ponto, já testado e funcionando:'
     : 'Chegaram lojas novas! Seguem os links dos relógios de ponto, já testados e funcionando:';
-  enviarWhats_(p.getProperty('WHATS_CLIENTE'), `${oi}${nome ? ', ' + nome : ''}! 😊\n\n${frase}\n\n${lojas.join('\n\n')}\n\nQualquer dúvida, é só chamar! 📲`);
+  enviarCliente_(`${oi}${nome ? ', ' + nome : ''}! 😊\n\n${frase}\n\n${lojas.join('\n\n')}\n\nQualquer dúvida, é só chamar! 📲`);
 }
 
 // Testa um endereço do relógio (t = item de TENTATIVAS_RELOGIO). O relógio usa certificado próprio
@@ -404,7 +433,7 @@ function testarLojasMudaram_(lista, simular) {
   const textoCliente = bons.length ? `${oi}${nome ? ', ' + nome : ''}! 😊\n\n${frase}\n\n${bons.join('\n\n')}\n\nQualquer dúvida, é só chamar! 📲` : '';
   const textoDono = ruins.length ? `⚠️ *O IP mudou e o relógio não respondeu*\n\n${ruins.join('\n\n')}\n\nA cliente NÃO foi avisada.` : '';
   if (simular) return { textoCliente, textoDono };
-  if (textoCliente && p.getProperty('WHATS_CLIENTE')) enviarWhats_(p.getProperty('WHATS_CLIENTE'), textoCliente);
+  if (textoCliente) enviarCliente_(textoCliente);
   if (textoDono) avisarWhats_(textoDono);
 }
 
@@ -471,10 +500,11 @@ function saudacaoCliente_() {
 function enviarRelogiosCliente() {
   const p = PropertiesService.getScriptProperties();
   const texto = mensagemRelogios_();
-  if (texto && enviarWhats_(p.getProperty('WHATS_CLIENTE'), texto)) p.setProperty('CLIENTE_ENVIO_DIA', Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy'));
+  if (texto && enviarCliente_(texto)) p.setProperty('CLIENTE_ENVIO_DIA', Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy'));
 }
 
-// Rode no editor uma vez: envio para a cliente todo dia por volta das 9h30 (o Google escolhe o minuto entre 9h15 e 9h45).
+// Rode no editor uma vez: envio para a cliente por volta das 9h30 (o Google escolhe o minuto entre 9h15 e 9h45). O acionador
+// roda todo dia, mas enviarCliente_ só manda em dia útil.
 function ligarEnvioCliente() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'enviarRelogiosCliente').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('enviarRelogiosCliente').timeBased().atHour(9).nearMinute(30).everyDays(1).inTimezone(FUSO).create();
