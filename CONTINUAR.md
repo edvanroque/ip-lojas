@@ -206,3 +206,13 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   `enviarCliente_`, que não manda nada em sábado, domingo e feriado (`ehDiaUtil_`: nacionais, Sexta-feira Santa e 9 de julho).
   Carnaval, Corpus Christi, emendas e municipais ficam de fora: para incluir, propriedade `FERIADOS_EXTRA` ("24/12, 09/02/2027").
   A mensagem diária do próximo dia útil leva todos os links, já com as mudanças. Os avisos do WHATS_AVISO saem todo dia.
+- SEM ENVIO DE 15 A 18/12/2026: a VPS da plataforma de WhatsApp foi reinstalada em 14/12 e o token da conexão GrupoSTI mudou
+  (erro "401 ERR_SESSION_EXPIRED" na aba Avisos). Sempre que o token da conexão mudar na plataforma, colar o novo na
+  propriedade `ZAP_TOKEN_GRUPOSTI` (Configurações do projeto › Propriedades do script). Corrigido em 18/12 ~09:58.
+- SÓ LINKS QUE FUNCIONAM (v18, 18/12/2026, pedido do usuário): a mensagem diária testa o link de cada loja na hora
+  (`linkResponde_`, 2ª tentativa 15 s depois só nos que falharam, sem 2ª se o 1º teste passou de 3 min). Responde -> vai com o
+  link (mesmo sem o IP de hoje). Não responde -> fica de fora e vai no aviso "⏳ Estas lojas ainda não atualizaram o IP hoje: …
+  Assim que cada uma atualizar, envio o link por aqui." e o dono recebe a lista. As lojas de fora ficam em `PENDENTES_CLIENTE`
+  ({dia, lojas}); quando uma delas manda o IP no mesmo dia (mesmo sem mudar), o doPost marca para teste e `testarLojasMudaram_`
+  manda o link dela ("Esta loja acabou de atualizar o IP…") só se o relógio responder. Testado em 18/12 sem enviar (21 lojas ok,
+  1 de fora).

@@ -89,6 +89,8 @@ function doPost(e) {
         const link = atualizarRelogio_(sh, dados[0], linha, ip);
         if (mudou && !link) testar = true;  // IP novo numa loja sem link: testa o relógio de novo
         if ((mudou && !link) || (link && link.trocou)) mudouLink = [dados[linha - 1][0], dados[linha - 1][1]];
+        // Loja que ficou de fora da mensagem diária de hoje (link não respondia): testa de novo e manda o link
+        else if (link && ehPendenteCliente_(dados[linha - 1][0], dados[linha - 1][1])) mudouLink = [dados[linha - 1][0], dados[linha - 1][1]];
         if (mudou || (link && link.trocou)) {
           aviso = `🔄 *IP da loja mudou*\n🏪 ${dados[linha - 1][1]}\n📞 ${cliente}\n🌐 IP novo: ${ip} (antes ${mudou ? ultimo : link.antes})\n\n` +
             (link ? `⏰ *Relógio de ponto:*\n${link.url}` : '⏰ Loja sem link de relógio na planilha');
@@ -413,6 +415,7 @@ function testarLojasMudaram_(lista, simular) {
   const col = dados[0].findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
   if (col < 0) return;
   const bons = [], ruins = [];
+  let atualizados = 0;  // lojas que estavam em "ainda não atualizaram o IP" na mensagem diária
   lista.forEach(x => {
     const r = dados.slice(1).find(l => norm_(l[0]) === norm_(x.telefone) && norm_(l[1]) === norm_(x.loja));
     const link = r ? String(r[col] || '').trim() : '';
@@ -421,19 +424,22 @@ function testarLojasMudaram_(lista, simular) {
     let ok = linkResponde_(url);
     if (!ok) { Utilities.sleep(15000); ok = linkResponde_(url); }  // o relógio pode demorar a voltar depois da queda
     if (!ok) ruins.push(`🏪 ${x.loja}\n⏰ ${url}`);
-    else if (x.cliente) bons.push(`🏪 *${x.loja}*\n${url}`);
+    else if (x.cliente) { bons.push(`🏪 *${x.loja}*\n${url}`); if (ehPendenteCliente_(x.telefone, x.loja)) atualizados++; }
   });
   const p = PropertiesService.getScriptProperties();
   const h = Number(Utilities.formatDate(new Date(), FUSO, 'H'));
   const oi = h < 12 ? '☀️ Bom dia' : h < 18 ? '🌤️ Boa tarde' : '🌙 Boa noite';
   const nome = String(p.getProperty('NOME_CLIENTE') || '').trim();
-  const frase = bons.length === 1
+  const frase = atualizados === bons.length
+    ? (bons.length === 1 ? 'Esta loja acabou de atualizar o IP. Segue o link do relógio de ponto, já testado e funcionando:'
+      : 'Estas lojas acabaram de atualizar o IP. Seguem os links dos relógios de ponto, já testados e funcionando:')
+    : bons.length === 1
     ? 'O link do relógio de ponto desta loja mudou. Segue o novo, já testado e funcionando:'
     : 'Os links dos relógios de ponto destas lojas mudaram. Seguem os novos, já testados e funcionando:';
   const textoCliente = bons.length ? `${oi}${nome ? ', ' + nome : ''}! 😊\n\n${frase}\n\n${bons.join('\n\n')}\n\nQualquer dúvida, é só chamar! 📲` : '';
   const textoDono = ruins.length ? `⚠️ *O IP mudou e o relógio não respondeu*\n\n${ruins.join('\n\n')}\n\nA cliente NÃO foi avisada.` : '';
   if (simular) return { textoCliente, textoDono };
-  if (textoCliente) enviarCliente_(textoCliente);
+  if (textoCliente && enviarCliente_(textoCliente)) tirarPendentesCliente_(lista.filter(x => x.cliente && bons.some(b => b.startsWith(`🏪 *${x.loja}*\n`))));
   if (textoDono) avisarWhats_(textoDono);
 }
 
@@ -457,22 +463,57 @@ function temLinkRelogio_(x) {
 // Mensagem diária para a CLIENTE: UMA mensagem com o link do relógio de todas as lojas que têm link
 // (só nome da loja e link; sem telefone, IP ou lojas sem envio, que continuam indo só para o WHATS_AVISO).
 // Destino na propriedade WHATS_CLIENTE (número com 55 + DDD, ou ID do grupo 120363…).
+// Lojas que ficaram de fora da mensagem diária de hoje (o link não respondeu): PENDENTES_CLIENTE = {dia, lojas: [{telefone, loja}]}.
+function pendentesCliente_() {
+  const p = JSON.parse(PropertiesService.getScriptProperties().getProperty('PENDENTES_CLIENTE') || '{}');
+  return p.dia === Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy') ? (p.lojas || []) : [];
+}
+
+function ehPendenteCliente_(telefone, loja) {
+  return pendentesCliente_().some(x => norm_(x.telefone) === norm_(telefone) && norm_(x.loja) === norm_(loja));
+}
+
+function tirarPendentesCliente_(lojas) {
+  if (!lojas.length) return;
+  const resto = pendentesCliente_().filter(x => !lojas.some(l => norm_(l.telefone) === norm_(x.telefone) && norm_(l.loja) === norm_(x.loja)));
+  PropertiesService.getScriptProperties().setProperty('PENDENTES_CLIENTE',
+    JSON.stringify({ dia: Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy'), lojas: resto }));
+}
+
+// Mensagem diária: testa o link de cada loja na hora. Responde -> vai com o link (mesmo sem o IP de hoje). Não responde
+// (2 tentativas) -> fica de fora e entra no aviso "ainda não atualizaram o IP"; o link vai depois, quando a loja mandar o IP
+// (doPost + testarLojasMudaram_). Devolve {texto, pendentes}.
 function mensagemRelogios_() {
   const sh = SpreadsheetApp.getActive().getSheetByName(ABA_LOJAS);
   if (!sh) return '';
   const dados = sh.getDataRange().getValues();
   const col = dados[0].findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
   if (col < 0) return '';
-  const linhas = [];
+  const lojas = [];
   for (let i = 1; i < dados.length; i++) {
     const loja = String(dados[i][1] || '').trim();
     const link = String(dados[i][col] || '').trim();
     if (!loja || !link) continue;
-    linhas.push(`🏪 *${loja}*\n${/^https?:\/\//i.test(link) ? link : 'https://' + link}`);
+    lojas.push({ telefone: String(dados[i][0]), loja, url: /^https?:\/\//i.test(link) ? link : 'https://' + link });
   }
-  if (!linhas.length) return '';
+  if (!lojas.length) return { texto: '', pendentes: [] };
+  const inicio = Date.now();
+  lojas.forEach(x => { x.ok = linkResponde_(x.url); });
+  // o relógio pode estar voltando: 2ª tentativa só para os que falharam (relógio desligado leva ~50 s para dar erro;
+  // a execução para em 6 min, então sem 2ª tentativa se o 1º teste já passou de 3 min)
+  if (lojas.some(x => !x.ok) && Date.now() - inicio < 180000) {
+    Utilities.sleep(15000);
+    lojas.filter(x => !x.ok).forEach(x => { x.ok = linkResponde_(x.url); });
+  }
+  const bons = lojas.filter(x => x.ok), pendentes = lojas.filter(x => !x.ok);
   const hoje = Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy');
-  return `${saudacaoCliente_()}\n\n⏰ *Relógios de ponto — ${hoje}*\n\n${linhas.join('\n\n')}`;
+  let texto = `${saudacaoCliente_()}\n\n⏰ *Relógios de ponto — ${hoje}*\n\n${bons.map(x => `🏪 *${x.loja}*\n${x.url}`).join('\n\n')}`;
+  if (pendentes.length) {
+    texto += `\n\n⏳ *${pendentes.length === 1 ? 'Esta loja ainda não atualizou' : 'Estas lojas ainda não atualizaram'} o IP hoje:*\n` +
+      pendentes.map(x => `🏪 ${x.loja}`).join('\n') +
+      `\n\nAssim que ${pendentes.length === 1 ? 'ela atualizar' : 'cada uma atualizar'}, envio o link por aqui. 📲`;
+  }
+  return { texto, pendentes: pendentes.map(x => ({ telefone: x.telefone, loja: x.loja })) };
 }
 
 // Cumprimento da mensagem da cliente: 7 versões em rodízio (uma por dia; dois dias seguidos nunca repetem).
@@ -499,8 +540,14 @@ function saudacaoCliente_() {
 
 function enviarRelogiosCliente() {
   const p = PropertiesService.getScriptProperties();
-  const texto = mensagemRelogios_();
-  if (texto && enviarCliente_(texto)) p.setProperty('CLIENTE_ENVIO_DIA', Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy'));
+  if (!ehDiaUtil_(new Date())) return;  // antes do teste dos links, que demora
+  const m = mensagemRelogios_();
+  if (m.texto && enviarCliente_(m.texto)) {
+    const dia = Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy');
+    p.setProperty('CLIENTE_ENVIO_DIA', dia);
+    p.setProperty('PENDENTES_CLIENTE', JSON.stringify({ dia, lojas: m.pendentes }));
+    if (m.pendentes.length) avisarWhats_(`⏳ *Mensagem da cliente enviada sem ${m.pendentes.length} loja(s)* (relógio não respondeu):\n\n${m.pendentes.map(x => '🏪 ' + x.loja).join('\n')}\n\nO link vai para ela quando a loja mandar o IP e o relógio responder.`);
+  }
 }
 
 // Rode no editor uma vez: envio para a cliente por volta das 9h30 (o Google escolhe o minuto entre 9h15 e 9h45). O acionador
