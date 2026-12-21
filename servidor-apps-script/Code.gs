@@ -75,6 +75,8 @@ function doPost(e) {
         if (dia_(r[C_DATA]) !== hoje) { manha = ''; tarde = ''; }  // dia novo: mostra só os IPs de hoje
         if (turno === 'manha') manha = ip; else tarde = ip;
         mudou = ultimo !== '' && ultimo !== ip;
+        // Lista suspensa posta sem querer nestas colunas recusava a gravação (19 a 21/12/2026: todas as lojas pararam)
+        sh.getRange(linha, C_DATA + 1, 1, 9).clearDataValidations();
         sh.getRange(linha, C_DATA + 1, 1, 9).setValues([[
           "'" + hoje, txt_(manha), txt_(tarde), agora,  // apóstrofo: grava a data como texto
           txt_(mudou ? ultimo : r[C_IP_ANT]),
@@ -111,7 +113,21 @@ function doPost(e) {
     if (aviso) avisarWhats_(aviso);  // fora da trava: o aviso pode demorar e não segura os outros envios
     return json_({ ok: true, ip: ip, turno: turno, mudou: mudou });
   } catch (err) {
+    avisarErro_(err);
     return json_({ ok: false, erro: String(err) });
+  }
+}
+
+// Envio que chegou mas não foi gravado: avisa o WHATS_AVISO, no máximo 1 vez por hora.
+function avisarErro_(err) {
+  try {
+    console.log('Erro no doPost: ' + err);
+    const cache = CacheService.getScriptCache();
+    if (cache.get('erro_doPost')) return;
+    cache.put('erro_doPost', '1', 3600);
+    avisarWhats_(`🚨 *IP Lojas com erro*\nUma loja enviou o IP, mas a planilha não gravou:\n${String(err).slice(0, 250)}`);
+  } catch (e) {
+    console.log('Aviso de erro falhou: ' + e);
   }
 }
 
@@ -489,21 +505,24 @@ function mensagemRelogios_() {
   const dados = sh.getDataRange().getValues();
   const col = dados[0].findIndex(c => norm_(c) === 'relógio de ponto' || norm_(c) === 'relogio de ponto');
   if (col < 0) return '';
-  const lojas = [];
+  const lojas = [], diaHoje = Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy');
   for (let i = 1; i < dados.length; i++) {
     const loja = String(dados[i][1] || '').trim();
     const link = String(dados[i][col] || '').trim();
     if (!loja || !link) continue;
-    lojas.push({ telefone: String(dados[i][0]), loja, url: /^https?:\/\//i.test(link) ? link : 'https://' + link });
+    lojas.push({ telefone: String(dados[i][0]), loja, url: /^https?:\/\//i.test(link) ? link : 'https://' + link, hoje: dia_(dados[i][C_DATA]) === diaHoje });
   }
   if (!lojas.length) return { texto: '', pendentes: [] };
   const inicio = Date.now();
-  lojas.forEach(x => { x.ok = linkResponde_(x.url); });
-  // o relógio pode estar voltando: 2ª tentativa só para os que falharam (relógio desligado leva ~50 s para dar erro;
-  // a execução para em 6 min, então sem 2ª tentativa se o 1º teste já passou de 3 min)
-  if (lojas.some(x => !x.ok) && Date.now() - inicio < 180000) {
+  // Relógio desligado leva ~50 s para dar erro e a execução para em 6 min (em 21/12/2026 a mensagem não saiu): depois de
+  // 4 min não testa mais. As que faltaram valem pelo IP: enviou hoje -> vai com o link; não enviou -> fica no aviso.
+  // Quem enviou o IP hoje é testado primeiro.
+  const tempo = () => Date.now() - inicio < 240000;
+  const ordem = lojas.filter(x => x.hoje).concat(lojas.filter(x => !x.hoje));
+  ordem.forEach(x => { x.ok = tempo() ? linkResponde_(x.url) : x.hoje; });
+  if (lojas.some(x => !x.ok) && Date.now() - inicio < 180000) {  // o relógio pode estar voltando: 2ª tentativa
     Utilities.sleep(15000);
-    lojas.filter(x => !x.ok).forEach(x => { x.ok = linkResponde_(x.url); });
+    ordem.filter(x => !x.ok).forEach(x => { if (tempo()) x.ok = linkResponde_(x.url); });
   }
   const bons = lojas.filter(x => x.ok), pendentes = lojas.filter(x => !x.ok);
   const hoje = Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy');

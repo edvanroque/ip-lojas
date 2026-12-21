@@ -216,3 +216,11 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
   ({dia, lojas}); quando uma delas manda o IP no mesmo dia (mesmo sem mudar), o doPost marca para teste e `testarLojasMudaram_`
   manda o link dela ("Esta loja acabou de atualizar o IP…") só se o relógio responder. Testado em 18/12 sem enviar (21 lojas ok,
   1 de fora).
+- PLANILHA PAROU DE GRAVAR DE 19 A 21/12/2026: a coluna Data da aba Lojas ganhou uma lista suspensa (validação) que só aceitava
+  "16/12/2026" e "18/12/2026"; o Google recusava a gravação de TODAS as lojas (o Historico continuava recebendo). Sintoma:
+  Historico em dia e aba Lojas parada, "Enviaram o IP: 0". Corrigido tirando a lista e repondo os dados pelo Historico. Na v19 o doPost
+  apaga a validação da linha antes de gravar (`clearDataValidations`) e, se a gravação falhar, avisa o WHATS_AVISO
+  (`avisarErro_`, 1 vez por hora). Não pôr lista suspensa nas colunas C a K.
+- MENSAGEM DIÁRIA COM LIMITE DE TEMPO (v19): em 21/12 não saiu (sem registro na aba Avisos; "Tempo limite atingido": muitos relógios sem
+  resposta, ~50 s cada, e o Google corta em 6 min). Depois de 4 min não testa mais: as lojas que faltaram vão com o link se
+  mandaram o IP hoje; senão, no aviso.
