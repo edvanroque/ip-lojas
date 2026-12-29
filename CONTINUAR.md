@@ -224,3 +224,7 @@ corrigir eventuais erros de build e me ajudar a instalar e testar.
 - MENSAGEM DIÁRIA COM LIMITE DE TEMPO (v19): em 21/12 não saiu (sem registro na aba Avisos; "Tempo limite atingido": muitos relógios sem
   resposta, ~50 s cada, e o Google corta em 6 min). Depois de 4 min não testa mais: as lojas que faltaram vão com o link se
   mandaram o IP hoje; senão, no aviso.
+- VÁRIAS PESSOAS RECEBEM OS LINKS (v20, 29/12/2026): `WHATS_CLIENTE` e `NOME_CLIENTE` aceitam mais de uma, separadas por ";" e na
+  mesma ordem (`clientes_`). Todas recebem as mesmas mensagens (diária, IP mudou, loja nova), cada uma com o seu nome (`{nome}` no
+  texto, `comNome_`). Se falhar para uma, as outras recebem e o WHATS_AVISO é avisado. Hoje são 2 pessoas. Para incluir ou tirar
+  alguém, mudar as duas propriedades (não precisa publicar de novo).

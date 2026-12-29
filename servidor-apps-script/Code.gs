@@ -337,25 +337,40 @@ function ehDiaUtil_(data) {
   return dia.getTime() !== Date.UTC(a, 2, pascoa - 2);
 }
 
-// Todo envio para a cliente passa por aqui. Fora de dia útil não manda nada: a mensagem diária do próximo dia
-// útil leva os links de todas as lojas, já com o que mudou na folga.
+// Quem recebe: WHATS_CLIENTE e NOME_CLIENTE aceitam várias pessoas separadas por ";", na mesma ordem
+// (ex.: 5511900000001;5511900000002 e Ana;Bia).
+function clientes_() {
+  const p = PropertiesService.getScriptProperties();
+  const nomes = String(p.getProperty('NOME_CLIENTE') || '').split(';').map(n => n.trim());
+  return String(p.getProperty('WHATS_CLIENTE') || '').split(';')
+    .map((n, i) => ({ numero: n.replace(/\D/g, ''), nome: nomes[i] || '' })).filter(c => c.numero);
+}
+
+// {nome} no texto vira ", Fulana" (ou nada, se a pessoa não tiver nome cadastrado).
+function comNome_(texto, nome) {
+  return texto.replace('{nome}', () => nome ? ', ' + nome : '');
+}
+
+// Todo envio para as clientes passa por aqui: a mesma mensagem para cada uma, com o nome dela. Fora de dia útil não manda
+// nada: a mensagem diária do próximo dia útil leva os links de todas as lojas, já com o que mudou na folga.
+// Se falhar para uma, a outra recebe e o WHATS_AVISO fica sabendo.
 function enviarCliente_(texto) {
-  const destino = PropertiesService.getScriptProperties().getProperty('WHATS_CLIENTE');
-  if (!destino || !ehDiaUtil_(new Date())) return false;
-  return enviarWhats_(destino, texto);
+  if (!ehDiaUtil_(new Date())) return false;
+  const lista = clientes_();
+  const falhou = lista.filter(c => !enviarWhats_(c.numero, comNome_(texto, c.nome)));
+  if (falhou.length) avisarWhats_(`⚠️ *A mensagem dos relógios não saiu para:* ${falhou.map(c => c.nome || 'cliente sem nome').join(', ')}`);
+  return falhou.length < lista.length;
 }
 
 // Loja nova com o relógio respondendo: manda o link para a cliente (WHATS_CLIENTE).
 function avisarClienteLojaNova_(lojas) {
-  const p = PropertiesService.getScriptProperties();
-  if (!p.getProperty('WHATS_CLIENTE')) return;
+  if (!clientes_().length) return;
   const h = Number(Utilities.formatDate(new Date(), FUSO, 'H'));
   const oi = h < 12 ? '☀️ Bom dia' : h < 18 ? '🌤️ Boa tarde' : '🌙 Boa noite';
-  const nome = String(p.getProperty('NOME_CLIENTE') || '').trim();
   const frase = lojas.length === 1
     ? 'Chegou uma loja nova! Segue o link do relógio de ponto, já testado e funcionando:'
     : 'Chegaram lojas novas! Seguem os links dos relógios de ponto, já testados e funcionando:';
-  enviarCliente_(`${oi}${nome ? ', ' + nome : ''}! 😊\n\n${frase}\n\n${lojas.join('\n\n')}\n\nQualquer dúvida, é só chamar! 📲`);
+  enviarCliente_(`${oi}{nome}! 😊\n\n${frase}\n\n${lojas.join('\n\n')}\n\nQualquer dúvida, é só chamar! 📲`);
 }
 
 // Testa um endereço do relógio (t = item de TENTATIVAS_RELOGIO). O relógio usa certificado próprio
@@ -442,17 +457,15 @@ function testarLojasMudaram_(lista, simular) {
     if (!ok) ruins.push(`🏪 ${x.loja}\n⏰ ${url}`);
     else if (x.cliente) { bons.push(`🏪 *${x.loja}*\n${url}`); if (ehPendenteCliente_(x.telefone, x.loja)) atualizados++; }
   });
-  const p = PropertiesService.getScriptProperties();
   const h = Number(Utilities.formatDate(new Date(), FUSO, 'H'));
   const oi = h < 12 ? '☀️ Bom dia' : h < 18 ? '🌤️ Boa tarde' : '🌙 Boa noite';
-  const nome = String(p.getProperty('NOME_CLIENTE') || '').trim();
   const frase = atualizados === bons.length
     ? (bons.length === 1 ? 'Esta loja acabou de atualizar o IP. Segue o link do relógio de ponto, já testado e funcionando:'
       : 'Estas lojas acabaram de atualizar o IP. Seguem os links dos relógios de ponto, já testados e funcionando:')
     : bons.length === 1
     ? 'O link do relógio de ponto desta loja mudou. Segue o novo, já testado e funcionando:'
     : 'Os links dos relógios de ponto destas lojas mudaram. Seguem os novos, já testados e funcionando:';
-  const textoCliente = bons.length ? `${oi}${nome ? ', ' + nome : ''}! 😊\n\n${frase}\n\n${bons.join('\n\n')}\n\nQualquer dúvida, é só chamar! 📲` : '';
+  const textoCliente = bons.length ? `${oi}{nome}! 😊\n\n${frase}\n\n${bons.join('\n\n')}\n\nQualquer dúvida, é só chamar! 📲` : '';
   const textoDono = ruins.length ? `⚠️ *O IP mudou e o relógio não respondeu*\n\n${ruins.join('\n\n')}\n\nA cliente NÃO foi avisada.` : '';
   if (simular) return { textoCliente, textoDono };
   if (textoCliente && enviarCliente_(textoCliente)) tirarPendentesCliente_(lista.filter(x => x.cliente && bons.some(b => b.startsWith(`🏪 *${x.loja}*\n`))));
@@ -478,7 +491,7 @@ function temLinkRelogio_(x) {
 
 // Mensagem diária para a CLIENTE: UMA mensagem com o link do relógio de todas as lojas que têm link
 // (só nome da loja e link; sem telefone, IP ou lojas sem envio, que continuam indo só para o WHATS_AVISO).
-// Destino na propriedade WHATS_CLIENTE (número com 55 + DDD, ou ID do grupo 120363…).
+// Destino na propriedade WHATS_CLIENTE (número com 55 + DDD, ou ID do grupo 120363…; várias pessoas: ver clientes_).
 // Lojas que ficaram de fora da mensagem diária de hoje (o link não respondeu): PENDENTES_CLIENTE = {dia, lojas: [{telefone, loja}]}.
 function pendentesCliente_() {
   const p = JSON.parse(PropertiesService.getScriptProperties().getProperty('PENDENTES_CLIENTE') || '{}');
@@ -536,7 +549,7 @@ function mensagemRelogios_() {
 }
 
 // Cumprimento da mensagem da cliente: 7 versões em rodízio (uma por dia; dois dias seguidos nunca repetem).
-// A 1ª é o texto do usuário (09/12/2026). {oi} = "Bom dia, <NOME_CLIENTE>". Nunca prometer nada nem inventar dado.
+// A 1ª é o texto do usuário (09/12/2026). {oi} = "Bom dia, <nome de cada cliente>". Nunca prometer nada nem inventar dado.
 const CUMPRIMENTOS_CLIENTE = [
   ["{oi}! Tudo bem? 😊","Espero que esteja tudo ótimo por aí!","Estou passando para compartilhar os links dos relógios de ponto referentes ao dia de hoje.","Qualquer dúvida ou necessidade, fico à disposição. É só chamar! 📲","Conte sempre conosco! 🤝"],
   ["{oi}! Como vai? 😊","Desejo um ótimo dia por aí!","Seguem abaixo os links dos relógios de ponto de hoje.","Se precisar de algo, é só me chamar! 📲","Um abraço! 🤝"],
@@ -551,10 +564,9 @@ function saudacaoCliente_() {
   const agora = new Date();
   const h = Number(Utilities.formatDate(agora, FUSO, 'H'));
   const oi = h < 12 ? '☀️ Bom dia' : h < 18 ? '🌤️ Boa tarde' : '🌙 Boa noite';
-  const nome = String(PropertiesService.getScriptProperties().getProperty('NOME_CLIENTE') || '').trim();
   const dia = Math.floor((agora.getTime() - 3 * 3600000) / 86400000);  // dia de Brasília
   const v = CUMPRIMENTOS_CLIENTE[dia % CUMPRIMENTOS_CLIENTE.length];
-  return v.join(String.fromCharCode(10).repeat(2)).replace('{oi}', oi + (nome ? ', ' + nome : ''));
+  return v.join(String.fromCharCode(10).repeat(2)).replace('{oi}', oi + '{nome}');
 }
 
 function enviarRelogiosCliente() {
